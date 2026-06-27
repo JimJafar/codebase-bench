@@ -1,0 +1,104 @@
+// E0 probe runner — one arm (vanilla | serena | placebo) over a workdir.
+// Outputs to OUT/: outcome.txt, agent.diff, toolcalls.jsonl, usage.json, metrics.json,
+//                  transcript.txt, steps.json, wall_ms.txt, base_sha.txt
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import { generateText, stepCountIs } from 'ai';
+import { promises as fs } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { baseTools, serenaTools, placeboTools } from './tools.mjs';
+
+function arg(name, def) {
+  const i = process.argv.indexOf('--' + name);
+  return i >= 0 ? process.argv[i + 1] : def;
+}
+const ARM = arg('arm', 'vanilla');
+const WORKDIR = arg('workdir');
+const PROMPT_FILE = arg('prompt-file');
+const OUT = arg('out');
+const TIMEOUT = Number(arg('timeout', '1200')) * 1000;
+const MAX_STEPS = Number(arg('max-steps', '40'));
+const MODEL = arg('model', 'Qwen3.6-27B-Q5-MTP-TP');
+const BASE_URL = arg('base-url', 'http://localhost:8033/v1');
+const SERENA_URL = arg('serena-url', 'http://127.0.0.1:8765/mcp');
+const METRICS_URL = arg('metrics-url', 'http://localhost:8033/api/metrics');
+if (!WORKDIR || !PROMPT_FILE || !OUT) { console.error('need --workdir --prompt-file --out'); process.exit(64); }
+
+await fs.mkdir(OUT, { recursive: true });
+const prompt = await fs.readFile(PROMPT_FILE, 'utf8');
+const baseSha = execFileSync('git', ['-C', WORKDIR, 'rev-parse', 'HEAD']).toString().trim();
+await fs.writeFile(`${OUT}/base_sha.txt`, baseSha);
+
+const metricsLen = async () => { try { return (await (await fetch(METRICS_URL)).json()).length; } catch { return 0; } };
+const mBefore = await metricsLen();
+
+const toolLog = [];
+const log = (name, info) => toolLog.push({ t: Date.now(), tool: name, ...info });
+
+// Assemble tools for the arm.
+const tools = { ...baseTools(WORKDIR, log) };
+let serenaHandle = null;
+if (ARM === 'serena') {
+  serenaHandle = await serenaTools(SERENA_URL, log);
+  Object.assign(tools, serenaHandle.tools);
+  console.error(`[serena arm] nav tools: ${serenaHandle.names.join(', ')}`);
+} else if (ARM === 'placebo') {
+  Object.assign(tools, placeboTools(log));
+}
+
+const marvin = createOpenAICompatible({ name: 'marvin', baseURL: BASE_URL, apiKey: 'sk-local-dummy' });
+const system = [
+  'You are a precise software engineer working in a TypeScript monorepo.',
+  'Use the available tools to inspect the code and make the requested change.',
+  'Make ONLY the requested change; touch all and only the sites that must change.',
+  'When done, stop. Do not ask questions.',
+].join(' ');
+
+const ctrl = new AbortController();
+const timer = setTimeout(() => ctrl.abort(), TIMEOUT);
+const start = Date.now();
+let outcome = 'error', text = '', steps = [], usage = null, errMsg = null;
+try {
+  const res = await generateText({
+    model: marvin(MODEL),
+    temperature: 0, seed: 42,
+    stopWhen: stepCountIs(MAX_STEPS),
+    tools,
+    system, prompt,
+    abortSignal: ctrl.signal,
+    onStepFinish: (s) => { if (s.text) process.stderr.write('.'); },
+  });
+  text = res.text; usage = res.usage;
+  steps = res.steps.map((s, i) => ({ i, text: s.text, toolCalls: (s.toolCalls || []).map(c => ({ name: c.toolName, input: c.input })), finish: s.finishReason }));
+  outcome = 'completed';
+} catch (e) {
+  errMsg = String(e?.message || e);
+  outcome = ctrl.signal.aborted ? 'timeout' : 'error';
+} finally {
+  clearTimeout(timer);
+  if (serenaHandle) try { await serenaHandle.close(); } catch {}
+}
+const wallMs = Date.now() - start;
+
+// Capture diff + classify empty-patch.
+const diff = execFileSync('git', ['-C', WORKDIR, 'diff']).toString();
+await fs.writeFile(`${OUT}/agent.diff`, diff);
+if (outcome === 'completed' && diff.trim() === '') outcome = 'empty-patch';
+
+// Telemetry slice from llama-swap.
+let metrics = [];
+try { const all = await (await fetch(METRICS_URL)).json(); metrics = all.slice(mBefore); } catch {}
+
+await Promise.all([
+  fs.writeFile(`${OUT}/outcome.txt`, outcome),
+  fs.writeFile(`${OUT}/wall_ms.txt`, String(wallMs)),
+  fs.writeFile(`${OUT}/transcript.txt`, text + (errMsg ? `\n\n[error] ${errMsg}` : '')),
+  fs.writeFile(`${OUT}/steps.json`, JSON.stringify(steps, null, 2)),
+  fs.writeFile(`${OUT}/toolcalls.jsonl`, toolLog.map(JSON.stringify).join('\n')),
+  fs.writeFile(`${OUT}/usage.json`, JSON.stringify(usage ?? {}, null, 2)),
+  fs.writeFile(`${OUT}/metrics.json`, JSON.stringify(metrics)),
+]);
+
+const toolCounts = toolLog.reduce((a, t) => ((a[t.tool] = (a[t.tool] || 0) + 1), a), {});
+console.error(`\narm=${ARM} outcome=${outcome} wall_ms=${wallMs} steps=${steps.length} diff_bytes=${diff.length}`);
+console.error(`tool calls: ${JSON.stringify(toolCounts)}`);
+console.log(outcome);
