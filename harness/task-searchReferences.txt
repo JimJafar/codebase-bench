@@ -1,0 +1,7 @@
+In this TypeScript monorepo, an exported function named `searchReferences` is defined in `packages/core/src/store/corpus-index.ts`. Rename ONLY that function — the one defined in `packages/core/src/store/corpus-index.ts` — to `searchReferences2`, and update every reference to it across the monorepo (imports, usages, and re-exports) so the project still compiles.
+
+Important:
+- There are OTHER, unrelated things in this repo that are also named `searchReferences` (for example a class method, an MCP tool, and a server procedure). Do NOT rename any of those — only the function defined in `packages/core/src/store/corpus-index.ts` and its true references.
+- At least one import renames it with an alias (`import { searchReferences as <otherName> }`). Where that happens, rename the imported function name but leave the local alias and its call sites unchanged.
+
+Make the rename complete (every real reference to that function) and precise (nothing else).
