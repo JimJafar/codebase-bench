@@ -20,6 +20,7 @@ const MAX_STEPS = Number(arg('max-steps', '40'));
 const MODEL = arg('model', 'Qwen3.6-27B-Q5-MTP-TP');
 const BASE_URL = arg('base-url', 'http://localhost:8033/v1');
 const SERENA_URL = arg('serena-url', 'http://127.0.0.1:8765/mcp');
+const SYSTEM_FILE = arg('system', '');
 const METRICS_URL = arg('metrics-url', 'http://localhost:8033/api/metrics');
 if (!WORKDIR || !PROMPT_FILE || !OUT) { console.error('need --workdir --prompt-file --out'); process.exit(64); }
 
@@ -46,12 +47,14 @@ if (ARM === 'serena') {
 }
 
 const marvin = createOpenAICompatible({ name: 'marvin', baseURL: BASE_URL, apiKey: 'sk-local-dummy' });
-const system = [
-  'You are a precise software engineer working in a TypeScript monorepo.',
-  'Use the available tools to inspect the code and make the requested change.',
-  'Make ONLY the requested change; touch all and only the sites that must change.',
-  'When done, stop. Do not ask questions.',
-].join(' ');
+const system = SYSTEM_FILE
+  ? await fs.readFile(SYSTEM_FILE, 'utf8')
+  : [
+      'You are a precise software engineer working in a TypeScript monorepo.',
+      'Use the available tools to inspect the code and make the requested change.',
+      'Make ONLY the requested change; touch all and only the sites that must change.',
+      'When done, stop. Do not ask questions.',
+    ].join(' ');
 
 const ctrl = new AbortController();
 const timer = setTimeout(() => ctrl.abort(), TIMEOUT);
