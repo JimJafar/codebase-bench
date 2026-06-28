@@ -1,0 +1,56 @@
+Now let me read the prompt-building and fingerprint layers to complete the picture:
+Here is the complete trace, layer by layer, through a grooming run:
+
+---
+
+## Layer 1: Evidence gathering — `gatherMemoryEvidence` (`grooming-evidence.ts:149`)
+
+Raw memories come from `GroomingMemorySource` (pre-redaction). As each record is mapped into the bundle, `toItem` (`grooming-evidence.ts:187`) calls the local `redact` (`grooming-evidence.ts:223`) on title and body, which delegates to **`redactSecrets`** (`grooming-redaction.ts:142`). The running `GatherStats.redactionCount` is incremented per match and surfaced on the `MemoryEvidenceBundle.redactionCount` (`grooming-evidence.ts:137`). Tombstones get the same treatment via `toTombstone` (`grooming-evidence.ts:207`).
+
+**Result:** The evidence bundle sent to the LLM contains only `[REDACTED:…]` markers — no raw secret values.
+
+## Layer 2: Fingerprinting — `curationContentFingerprint` / `curationNormalizedTitle` (`grooming-fingerprint.ts:61-67`)
+
+Before computing SHA-256 content hashes for tombstones and resurrection detection, both functions call `redactSecrets` on the raw title/body. This enforces the **redact-then-fingerprint contract**: a secret-bearing memory's fingerprint is stable whether computed from raw store text (tombstone side) or from already-redacted evidence (pre-pass side), so a secret can't slip the resurrection guard via a hash mismatch.
+
+## Layer 3: Prompt building — `buildCuratorPrompt` → `buildGroomingUserContent` (`curator-prompt.ts:197`)
+
+The evidence bundle arriving here is already redacted from Layer 1. The grooming path serializes it as-is into the user message. (The intake path has its own `redact` wrapper at `curator-prompt.ts:162` on submission text, candidate titles/bodies, tags, and the addendum.) The addendum is also redacted via `pushAddendum` → `redact(addendum)` (`curator-prompt.ts:234`).
+
+**Result:** Nothing with a raw secret value reaches the LLM provider.
+
+## Layer 4: Input hash — `computeInputHash` (`grooming-worker.ts:244`)
+
+The addendum is redacted (`redactSecrets(addendum).redacted`) before being folded into the SHA-256 idempotency hash, so a secret in operator guidance can't leak into the stored run record.
+
+## Layer 5: Validation — `validateOperations` → `validateOne` (`grooming-validate.ts:77,111`)
+
+After the LLM returns, each operation is validated. Gate 4 (the secret gate, `grooming-validate.ts:134-138`):
+
+- **`newMemoriesOf`** (`grooming-validate.ts:176`) extracts the new-memory content from create/merge/split ops.
+- **`memoryHasSecret`** (`grooming-validate.ts:221`) checks title, body, tags, and `applies_to` of each new memory.
+- **`patchHasSecret`** (`grooming-validate.ts:225`) checks the patch fields of an update op.
+- Both delegate to **`textHasSecret`** (`grooming-validate.ts:234`), which runs `redactSecrets(field).count > 0` on each field.
+
+If any field matches a secret pattern, **`reject("contains secret-looking material")`** (`grooming-validate.ts:137`) returns a hard-reject outcome. The fixed-string reason never echoes the secret content (audit hygiene, per the module header).
+
+## Layer 6: Apply + audit — `applyOperations` / `record` / `provenance` (`grooming-apply.ts:84,347,281`)
+
+- A rejected op is recorded as `"skipped"` with the value-free reason — its payload is **not** persisted (`grooming-apply.ts:99-104`).
+- For accepted ops, **`record`** (`grooming-apply.ts:347`) redacts the rationale via `redactSecrets(rationale).redacted` before writing to `recordCurationOperation` (the audit store). This is defence-in-depth: the rationale is the model's untrusted prose, persisted into the vault + git history.
+- **`provenance`** (`grooming-apply.ts:281`) redacts rationale for proposed ops stamped into `curator_note`.
+- Archive proposals call `flagMemory` with `redactSecrets(op.rationale).redacted` (`grooming-apply.ts:254`).
+
+---
+
+## Why both gather-time redaction AND validation-time hard-reject?
+
+**Gather-time (Layer 1)** is about **preventing exfiltration to the LLM provider**. The spec (`grooming-redaction.ts:5-7`) is explicit: catching secrets only at output-validation time is too late because the raw value would already have been sent over the network to a third-party model. Redacting at gather time ensures the LLM never sees the secret.
+
+**Validation-time (Layer 5)** is **defence-in-depth against persistence**. The model can:
+- Hallucinate a secret-looking pattern (e.g., generate `api_key = "sk-…"`) as part of a memory it proposes.
+- Echo back something the redactor missed (the redactor is conservative, known-format only — `grooming-redaction.ts:12-15` explicitly says it doesn't do generic entropy detection).
+
+If either happens, the validation gate rejects the operation with `"contains secret-looking material"` and the apply layer records it as skipped without persisting the payload. The secret never reaches the vault or git history.
+
+Two gates, two threat vectors: one keeps secrets out of the wire to the LLM, the other keeps them out of the store.

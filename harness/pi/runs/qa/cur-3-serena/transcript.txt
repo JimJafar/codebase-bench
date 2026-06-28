@@ -1,0 +1,54 @@
+Here is the complete breakdown of every hard guard `validateOne` applies, in execution order. All code is in `packages/core/src/grooming-validate.ts`.
+
+---
+
+## The 7 Hard Guards (in execution order)
+
+### 1. Referential guard (lines 117–119)
+- **Reject reason:** `"references a memory not in the evidence"`
+- **Helper delegated to:** `referencedMemoryIds(op)` (line 161) — extracts `source_memory_ids` or `[source_memory_id]` from the op to iterate over
+- **Input scope:** raw input (the op's source memory ID fields)
+
+### 2. Proposed-source guard (lines 122–126)
+- **Reject reason:** `"operates on a proposed memory"`
+- **Helpers delegated to:** `MUTATES_SOURCE.has(op.type)` (the `ReadonlySet` at line 95: `archive`, `update`, `merge`, `split`) and `referencedMemoryIds(op)` again
+- **Input scope:** raw input (the op's source memory IDs and their `status` in the evidence bundle)
+
+### 3. Slice-boundary guard (lines 130–132)
+- **Reject reason:** `"would change a slice-boundary field (visibility)"`
+- **Helper delegated to:** `patchTouchesBoundary(patch)` (line 217) — returns `patch.visibility !== undefined`
+- **Input scope:** raw input (the update patch fields)
+
+### 4. Secret guard (lines 135–137)
+- **Reject reason:** `"contains secret-looking material"`
+- **Helpers delegated to:**
+  - `newMemoriesOf(op)` (line 176) — extracts brand-new `GroomingMemoryInput[]` from `create`, `merge`, and `split` ops
+  - `memoryHasSecret(m)` (line 221) — calls `textHasSecret` over title, body, tags, applies_to
+  - `patchHasSecret(patch)` (line 225) — calls `textHasSecret` over the patch's title, body, tags, applies_to
+  - `textHasSecret(fields)` (line 234) — delegates to `redactSecrets(field)` from `grooming-redaction.ts`; rejects if `.count > 0`
+- **Input scope:** raw input (the new memory content or patch fields as authored)
+
+### 5. Empty guard (lines 141–143)
+- **Reject reason:** `"would create an empty memory"`
+- **Helper delegated to:** `resultingContent(op, gate)` (line 196) — computes the post-apply content, merging patches over existing memory for `update` ops
+- **Input scope:** **resulting content** (the content that would land in the store)
+
+### 6. Duplicate guard (lines 145–147)
+- **Reject reason:** `"would duplicate an active memory"`
+- **Helpers delegated to:** `resultingContent(op, gate)` (line 196) and `duplicatesActive(content, sources, activeMemories)` (line 241) — compares `curationContentFingerprint` of resulting content against all active memories (excluding the op's own sources)
+- **Input scope:** **resulting content**
+
+### 7. Resurrection guard (lines 148–149)
+- **Reject reason:** `"would resurrect archived content"`
+- **Helpers delegated to:** `resultingContent(op, gate)` (line 196) and `matchesTombstone(content, tombstoneRefs)` (imported from `grooming-fingerprint.ts`)
+- **Input scope:** **resulting content**
+
+---
+
+## Guards that run over resulting content (not raw input)
+
+The last three guards — **empty (5)**, **duplicate (6)**, and **resurrection (7)** — operate over the op's **resulting content** rather than its raw input. This is explicitly stated in the file header (lines 8–9):
+
+> *empty/duplicate/resurrection: applied to the RESULTING content of every op (including an update's patched memory), not just brand-new memories.*
+
+The key distinction is in `resultingContent(op, gate)` (line 196): for `update` ops it merges the patch over the existing memory (`op.patch.title ?? existing.title`, `op.patch.body ?? existing.body`), whereas the earlier guards inspect only the raw patch or raw new-memory fields as authored. This means an update that would *produce* an empty title/body via patching is caught even if the patch itself doesn't explicitly set empty values.

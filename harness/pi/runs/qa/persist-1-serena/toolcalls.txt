@@ -1,0 +1,3 @@
+   9 ls
+   9 read
+   3 grep

@@ -1,0 +1,21 @@
+[0m
+> build · Qwen3.6-27B-Q5-MTP-TP
+[0m
+[0m✱ [0mGrep "curator"[90m 100 matches[0m
+[0m✱ [0mGlob "**/*curator*"[90m 15 matches[0m
+[0m✱ [0mGrep "intake|grooming"[90m 100 matches[0m
+[0m→ [0mRead packages/core/src/curator-apply-policy.ts
+[0m→ [0mRead packages/core/src/curator-consumers.ts
+[0m→ [0mRead packages/core/src/curator-prompt.ts
+[0m✱ [0mGlob "packages/core/src/intake/**/*.ts"[90m 9 matches[0m
+[0m→ [0mRead packages/core/src/intake/judge.ts
+[0m→ [0mRead packages/core/src/intake/apply.ts
+[0m✱ [0mGlob "packages/core/src/grooming*.ts"[90m 16 matches[0m
+[0m→ [0mRead packages/core/src/grooming-validate.ts
+[0m→ [0mRead packages/core/src/grooming-output.ts
+[0m→ [0mRead packages/core/src/grooming-apply.ts
+[0m→ [0mRead packages/core/src/intake/edit.ts
+[0m✱ [0mGrep "validateOperations|validateOne"[90m 18 matches[0m
+[0m→ [0mRead packages/core/tests/curator-apply-policy.test.ts
+[0m→ [0mRead packages/core/src/intake/sweep.ts
+[0m✱ [0mGrep "decideApplication"[90m 21 matches[0m

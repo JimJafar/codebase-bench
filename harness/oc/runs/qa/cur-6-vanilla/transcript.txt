@@ -1,0 +1,75 @@
+Now let me check the orchestration layer to confirm the full flow:
+Here is the complete trace, layer by layer, through a grooming run:
+
+---
+
+## Layer 1: Evidence gathering — `gatherMemoryEvidence` in `packages/core/src/grooming-evidence.ts`
+
+`gatherMemoryEvidence` (line 149) fetches raw memory records from `GroomingMemorySource`, then maps each through `toItem` (line 187) which calls the local `redact` helper (line 223) on every `title` and `body`. `redact` delegates to **`redactSecrets`** in `packages/core/src/grooming-redaction.ts:142` and accumulates hits into `GatherStats.redactionCount`, which surfaces on the `MemoryEvidenceBundle.redactionCount` (line 137). Tombstone titles are similarly redacted in `toTombstone` (line 207).
+
+**Result:** The evidence bundle the rest of the pipeline sees contains *only* redacted text. No raw secret reaches the LLM prompt.
+
+---
+
+## Layer 2: Prompt assembly — `buildCuratorPrompt` / `buildGroomingUserContent` in `packages/core/src/curator-prompt.ts`
+
+`buildCuratorPrompt` (line 153) dispatches to `buildGroomingUserContent` (line 197) which serializes the already-redacted evidence bundle as JSON. The local `redact` (line 162) is applied again to the `promptAddendum` in `pushAddendum` (line 228). In intake mode, submission text, candidate bodies, TOC titles/tags, and the addendum are all run through `redact` (lines 170-179, 185).
+
+The system prompt also instructs the model: *"Never put secrets or credentials in any field"* (grooming mode, line 113; intake mode, line 85).
+
+**Result:** Even if the evidence bundle had a gap (it doesn't), the prompt builder redacts every user-authored string before it reaches the provider.
+
+---
+
+## Layer 3: LLM output — model response (untrusted)
+
+The model's JSON response is parsed by `parseGroomingOutput` in `packages/core/src/grooming-output.ts`. At this point, the content is *untrusted* — the model could hallucinate a secret, or an injected prompt could leak one.
+
+---
+
+## Layer 4: Validation — `validateOperations` in `packages/core/src/grooming-validate.ts`
+
+`validateOperations` (line 77) iterates each operation through `validateOne` (line 111). Gate 4 (line 134) is the **secret gate**:
+
+- `newMemoriesOf` (line 176) extracts any brand-new memory content the op introduces (create, merge replacement, split replacements).
+- **`memoryHasSecret`** (line 221) runs `redactSecrets` over `title`, `body`, `tags`, and `applies_to` — if `count > 0` the memory has a secret.
+- **`patchHasSecret`** (line 225) does the same for an update's patch fields.
+- **`textHasSecret`** (line 234) is the shared predicate: `redactSecrets(field).count > 0`.
+
+If any new memory or patch carries secret-looking material, `validateOne` returns `{ decision: "reject", reason: "contains secret-looking material" }` (line 137). The reason is a **fixed string** — it never echoes the secret itself (line 15: "Reject reasons are fixed strings — never echo operation content").
+
+---
+
+## Layer 5: Apply & audit — `applyOperations` in `packages/core/src/grooming-apply.ts`
+
+`applyOperations` (line 84) iterates validated operations:
+
+- **Rejected ops** (line 99): recorded via `record` with `status: "skipped"` and the value-free reason string. The op's payload is **not** persisted — only the reason (line 101-102).
+- **Accepted ops**: the `record` function (line 347) calls **`redactSecrets(rationale).redacted`** on the rationale before writing it to `recordCurationOperation` (line 360). This is defense-in-depth: even though the op passed validation, the rationale is the model's free-form prose and could theoretically contain a hallucinated secret.
+- **Proposed ops**: the `provenance` helper (line 281) redacts the rationale with `redactSecrets(rationale).redacted` before stamping it on the proposal's `curator_note` (line 282).
+- **Archive proposals**: `flagMemory` is called with `redactSecrets(op.rationale).redacted` as the flag reason (line 254).
+
+---
+
+## Why redaction at gather time AND hard-reject at validation?
+
+Two independent concerns, explicitly documented in `grooming-redaction.ts:4-7`:
+
+> *"Evidence gathered for a curation run is scrubbed of secret-looking material **BEFORE prompt construction** — the spec is emphatic that catching secrets at output-validation time is too late, since the value would already have been sent to the LLM."*
+
+**Redaction at gather time** prevents secrets from ever leaving the machine — they never cross the network to an external LLM provider. If redaction happened only at validation, the secret would already be in the LLM's context window, transmitted over the wire, and potentially logged by the provider.
+
+**Hard-reject at validation** is defense-in-depth against the model *generating* secrets in its output — e.g., echoing a redaction marker as a "fact," hallucinating a credential shape, or an injected prompt causing the model to emit secrets. The validation gate ensures nothing secret-shaped is *written* to the store, regardless of how it arrived. The redaction layer can't prevent the model from outputting something new; the validation layer can.
+
+---
+
+## Functions, by file
+
+| File | Function | Role |
+|---|---|---|
+| `grooming-redaction.ts` | `redactSecrets` (142) | Core redactor — 14 regex rules, returns `{redacted, count}` |
+| `grooming-evidence.ts` | `gatherMemoryEvidence` (149), `redact` (223) | Redacts evidence at gather time, tallies count |
+| `curator-prompt.ts` | `buildCuratorPrompt` (153), `redact` (162), `pushAddendum` (228) | Redacts addendum + intake fields before LLM call |
+| `grooming-validate.ts` | `validateOperations` (77), `memoryHasSecret` (221), `patchHasSecret` (225), `textHasSecret` (234) | Hard-rejects ops with secret-looking output |
+| `grooming-apply.ts` | `applyOperations` (84), `record` (347), `provenance` (281) | Redacts rationale in audit row, provenance, and flag reason |
+| `grooming-worker.ts` | `runCuration` (67), `computeInputHash` (244) | Orchestrates pipeline; redacts addendum in input hash |

@@ -1,0 +1,7 @@
+[0m
+> build · Qwen3.6-27B-Q5-MTP-TP
+[0m
+[0m✱ [0mGrep "validateOne"[90m 2 matches[0m
+[0m✱ [0mGrep "function validateOne|const validateOne|validateOne\s*="[90m 1 match[0m
+[0m→ [0mRead packages/core/src/grooming-validate.ts
+[0m✱ [0mGrep "export function redactSecrets|export const redactSecrets"[90m 2 matches[0m

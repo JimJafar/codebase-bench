@@ -1,0 +1,4 @@
+  12 read
+   4 bash
+   3 grep
+   1 ls

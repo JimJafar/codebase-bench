@@ -1,0 +1,99 @@
+Now I have the complete picture. Here are the three distinct durable storage backends and their lowest-level write primitives:
+
+---
+
+## 1. Git-backed Markdown Vault
+
+**Location:** `<data-dir>/vault/`
+
+**What it stores:** memories, handoffs, references, inbox items, `primer.md`, curator addenda (`.curator/`). Every write is followed by a `git add -A` + `git commit` (the commit-per-write invariant).
+
+**Lowest-level write function:** `writeText` in [`packages/core/src/store/corpus/vault.ts`](packages/core/src/store/corpus/vault.ts) (lines 95–99):
+
+```ts
+function writeText(relPath: string, content: string): void {
+  const abs = within(relPath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, "utf8");
+}
+```
+
+All vault writes — whether from `VaultFileStore`, `MarkdownMemoryStore`, `MarkdownHandoffStore`, or the inbox — funnel through `vault.writeText()`. The `writeDocument` method at line 111 is a thin wrapper that calls `writeText` after serializing a `CorpusDocument`. The git commit layer (`commitAll` in `sync-git-ops.ts`) stages and commits these changes but does not itself write file content.
+
+---
+
+## 2. JSON Sidecar Files
+
+**Location:** `<data-dir>/` (outside the vault, never git-committed or pushed)
+
+**What it stores:** Three separate JSON files:
+- `settings.json` — admin settings, including AES-256-GCM encrypted secrets (LLM tokens)
+- `curation-runs.json` — grooming curator run/operation bookkeeping
+- `intake-runs.json` — intake sweep decision log
+
+**Lowest-level write function:** `writeAll` — each of the three JSON stores has its own internal `writeAll` function, all with the same pattern:
+
+- `writeAll` in [`packages/core/src/store/sidecar/settings-store.ts`](packages/core/src/store/sidecar/settings-store.ts) (lines 46–55):
+  ```ts
+  function writeAll(map: Record<string, SettingEntry>): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(map, null, 2)}\n`, {
+      encoding: "utf8",
+      mode: 0o600,   // owner-only — file holds ciphertext
+    });
+  }
+  ```
+
+- `writeAll` in [`packages/core/src/store/sidecar/curation-store.ts`](packages/core/src/store/sidecar/curation-store.ts) (lines 88–91):
+  ```ts
+  function writeAll(data: CurationData): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  }
+  ```
+
+- `writeAll` in [`packages/core/src/store/sidecar/intake-store.ts`](packages/core/src/store/sidecar/intake-store.ts) (lines 91–94):
+  ```ts
+  function writeAll(data: IntakeData): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  }
+  ```
+
+Each follows a whole-file read-modify-write pattern. The settings store adds `mode: 0o600` because it holds encrypted secrets.
+
+---
+
+## 3. Persistent Embedding Cache
+
+**Location:** `<data-dir>/embeddings-cache/<modelId>/` (outside the vault, derived state, never committed)
+
+**What it stores:** Per-file chunk vectors as individual JSON files named `<urlencoded(relPath)>.json`, keyed by `(relative path, content hash, embedder model id)`. Survives process restart so unchanged documents don't re-embed on boot.
+
+**Lowest-level write function:** `put` in [`packages/core/src/store/index/embedding-cache.ts`](packages/core/src/store/index/embedding-cache.ts) (lines 107–117):
+
+```ts
+put(relPath, contentHash, entries) {
+  const record: CacheRecord = { version: 1, modelId, path: relPath, contentHash, entries };
+  try {
+    fs.mkdirSync(modelDir, { recursive: true });
+    fs.writeFileSync(recordPath(relPath), JSON.stringify(record), "utf8");
+  } catch {
+    /* fail-soft: an unwritable cache only costs a future re-embed */
+  }
+}
+```
+
+The `put` method is called by `embedChunksWithCache` (line 141) on every cache miss after embedding. Writes are intentionally fail-soft — a failed write is a no-op, degrading to a cache miss on next read.
+
+---
+
+**Summary table:**
+
+| Backend | Physical form | Lowest-level write function | File |
+|---|---|---|---|
+| Git vault | `.md` files in `<data-dir>/vault/` | `writeText` | `corpus/vault.ts:95` |
+| JSON sidecars | `settings.json`, `curation-runs.json`, `intake-runs.json` | `writeAll` (per store) | `sidecar/settings-store.ts:46`, `curation-store.ts:88`, `intake-store.ts:91` |
+| Embedding cache | `<modelId>/<path>.json` files | `put` | `index/embedding-cache.ts:107` |
+
+All three ultimately delegate to Node's `fs.writeFileSync`, but each has its own distinct write primitive function that owns the path resolution, directory creation, encoding, and error-handling semantics for its storage layer.

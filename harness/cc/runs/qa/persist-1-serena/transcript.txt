@@ -1,0 +1,105 @@
+Now I have the complete picture. Here's the answer:
+
+---
+
+## Three Physical Persistence Mechanisms in `LibrarianStore`
+
+The `LibrarianStore` (constructed by `createLibrarianStore` in `packages/core/src/store/librarian-store.ts`) writes to **three distinct durable storage backends**. All three ultimately land bytes via Node's `fs.writeFileSync()`, but they serve different purposes, live in different locations, and have different failure semantics.
+
+---
+
+### 1. Git Vault (Markdown Files)
+
+**Location:** `<data-dir>/vault/`
+
+**What it stores:** Memories (`memories/`), handoffs (`handoffs/`), references (`references/`), inbox items (`inbox/`), the primer (`primer.md`), and curator addenda (`.curator/`).
+
+**Lowest-level write function:** `writeText()` in [`packages/core/src/store/corpus/vault.ts`](packages/core/src/store/corpus/vault.ts) (lines 95–99):
+
+```typescript
+function writeText(relPath: string, content: string): void {
+  const abs = within(relPath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, "utf8");   // ← the byte write
+}
+```
+
+Every vault mutation — memory creation in `markdown-memory-store.ts`, handoff storage, primer writes, addendum writes, inbox submissions, and the dashboard's vault explorer — flows through `vault.writeText()`. The git operations (`commitAll` in `sync-git-ops.ts`) are a **durability/versioning layer** on top of these file writes, not a separate persistence mechanism: `git add -A` + `git commit` records what's already on disk.
+
+---
+
+### 2. Sidecar JSON Files
+
+**Location:** Three files directly in `<data-dir>/`, **outside** the git vault:
+- `settings.json` — admin settings + encrypted secrets (AES-256-GCM)
+- `curation-runs.json` — grooming run + operation bookkeeping
+- `intake-runs.json` — intake sweep decision log
+
+**What they store:** Non-knowledge operational state — settings (LLM tokens, thresholds), curation run lifecycle, intake run records. These are deliberately outside the vault because they are not git-pushable knowledge (they contain encrypted secrets and are purely advisory bookkeeping).
+
+**Lowest-level write function:** Each store has its own `writeAll()` internal function, all following the same pattern:
+
+- **`writeAll()`** in [`packages/core/src/store/sidecar/settings-store.ts`](packages/core/src/store/sidecar/settings-store.ts) (lines 46–55):
+  ```typescript
+  function writeAll(map: Record<string, SettingEntry>): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(map, null, 2)}\n`, {
+      encoding: "utf8",
+      mode: 0o600,   // owner-only — holds ciphertext
+    });
+  }
+  ```
+
+- **`writeAll()`** in [`packages/core/src/store/sidecar/curation-store.ts`](packages/core/src/store/sidecar/curation-store.ts) (lines 88–91):
+  ```typescript
+  function writeAll(data: CurationData): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  }
+  ```
+
+- **`writeAll()`** in [`packages/core/src/store/sidecar/intake-store.ts`](packages/core/src/store/sidecar/intake-store.ts) (lines 91–94):
+  ```typescript
+  function writeAll(data: IntakeData): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  }
+  ```
+
+All three use the identical whole-file read-modify-write pattern. The settings store adds `mode: 0o600` since it holds encrypted secret values.
+
+---
+
+### 3. Embedding Cache
+
+**Location:** `<data-dir>/embeddings-cache/<modelId>/` — a sidecar directory **outside** the vault, never git-committed or pushed.
+
+**What it stores:** Per-file chunk vectors (embedding arrays) keyed by `(relativePath, contentHash, modelId)`, persisted as individual JSON files named `<urlencoded(relPath)>.json`.
+
+**Why it exists:** The recall index is rebuilt from scratch on every memory write. Without this cache, a process restart would re-embed every file (costing minutes with the real EmbeddingGemma model on CPU). The cache survives restarts so only changed files re-embed.
+
+**Lowest-level write function:** `put()` in [`packages/core/src/store/index/embedding-cache.ts`](packages/core/src/store/index/embedding-cache.ts) (lines 107–116):
+
+```typescript
+put(relPath, contentHash, entries) {
+  const record: CacheRecord = { version: 1, modelId, path: relPath, contentHash, entries };
+  try {
+    fs.mkdirSync(modelDir, { recursive: true });
+    fs.writeFileSync(recordPath(relPath), JSON.stringify(record), "utf8");
+  } catch {
+    /* fail-soft: an unwritable cache only costs a future re-embed */
+  }
+},
+```
+
+Notably, this is the **only** backend whose writes are wrapped in a `try/catch` (fail-soft by design — a corrupt cache entry is just a miss that triggers a re-embed). The vault and sidecar writes are not fail-soft; they propagate errors.
+
+---
+
+### Summary Table
+
+| Backend | Location | Write Primitive | File | Failure Mode |
+|---|---|---|---|---|
+| **Git Vault** | `<data-dir>/vault/` | `writeText()` | `corpus/vault.ts:98` | Propagates |
+| **Sidecar JSON** | `<data-dir>/*.json` | `writeAll()` | `sidecar/settings-store.ts:51`, `curation-store.ts:90`, `intake-store.ts:93` | Propagates |
+| **Embedding Cache** | `<data-dir>/embeddings-cache/` | `put()` | `index/embedding-cache.ts:113` | Fail-soft (silent catch) |

@@ -1,0 +1,76 @@
+Here are the three distinct durable storage backends and their lowest-level write primitives:
+
+---
+
+## 1. Git Vault — Markdown Files
+
+**What it stores:** All "knowledge" artifacts — memories, handoffs, inbox items, references, the primer, and curator addendums — as `.md` files under `<data-dir>/vault/`, versioned by git.
+
+**Lowest-level write primitive:** `writeText` in [`packages/core/src/store/corpus/vault.ts`](packages/core/src/store/corpus/vault.ts)
+
+```ts
+function writeText(relPath: string, content: string): void {
+    const abs = within(relPath);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, content, "utf8");
+}
+```
+
+This is the sole byte-write function in the vault module. Every higher-level operation — `writeDocument`, memory mutations via `MarkdownMemoryStore`, handoff writes, inbox submissions, primer/addendum writes, and the `VaultFileStore` dashboard surface — funnels through `writeText`. The subsequent `git.commitAll()` (in [`packages/core/src/store/git/sync-git-ops.ts`](packages/core/src/store/git/sync-git-ops.ts)) commits the already-written file; it does not itself write file content.
+
+---
+
+## 2. Sidecar JSON Files
+
+**What it stores:** Operational metadata that must *not* be git-pushed: settings (including AES-256-GCM encrypted secrets), curation run/operation bookkeeping, and intake decision-log records. Lives at `<data-dir>/settings.json`, `<data-dir>/curation-runs.json`, and `<data-dir>/intake-runs.json`.
+
+**Lowest-level write primitive:** `writeAll` — an internal function in each of the three sidecar store modules:
+
+| Store | File | Function |
+|---|---|---|
+| Settings | [`packages/core/src/store/sidecar/settings-store.ts`](packages/core/src/store/sidecar/settings-store.ts) | `writeAll(map)` — writes with `mode: 0o600` for the secrets file |
+| Curation | [`packages/core/src/store/sidecar/curation-store.ts`](packages/core/src/store/sidecar/curation-store.ts) | `writeAll(data)` |
+| Intake | [`packages/core/src/store/sidecar/intake-store.ts`](packages/core/src/store/sidecar/intake-store.ts) | `writeAll(data)` |
+
+All three follow the same pattern (whole-file read-modify-write):
+
+```ts
+function writeAll(data): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+}
+```
+
+Each is a closed function scoped to its own `createJson*Store` factory — there is no shared base. Every mutation method (`setSetting`, `createCurationRun`, `recordIntakeOperation`, etc.) reads the full file, mutates the in-memory object, and writes it back via `writeAll`.
+
+---
+
+## 3. Embedding Cache
+
+**What it stores:** Pre-computed vector embeddings keyed by `(filePath, contentHash, modelId)` as JSON records under `<data-dir>/embeddings-cache/<modelId>/`. This is derived state that survives process restarts so the in-memory `createCachingEmbedder` doesn't re-embed unchanged documents on boot.
+
+**Lowest-level write primitive:** `put` in [`packages/core/src/store/index/embedding-cache.ts`](packages/core/src/store/index/embedding-cache.ts)
+
+```ts
+put(relPath, contentHash, entries) {
+    const record: CacheRecord = { version: 1, modelId, path: relPath, contentHash, entries };
+    try {
+        fs.mkdirSync(modelDir, { recursive: true });
+        fs.writeFileSync(recordPath(relPath), JSON.stringify(record), "utf8");
+    } catch {
+        /* fail-soft: an unwritable cache only costs a future re-embed */
+    }
+}
+```
+
+Called from `embedChunksWithCache` (same file) on every cache miss. Fail-soft — a write failure is silently ignored, degrading to a cache miss on the next read.
+
+---
+
+**Summary:** All three backends ultimately call `fs.writeFileSync()` from Node's `fs` module, but each has its own named lowest-level function that encapsulates the write semantics (path resolution, directory creation, error handling):
+
+| Backend | Write primitive | File |
+|---|---|---|
+| Git vault (markdown) | `writeText` | `packages/core/src/store/corpus/vault.ts` |
+| Sidecar JSON files | `writeAll` (×3 copies) | `packages/core/src/store/sidecar/{settings,curation,intake}-store.ts` |
+| Embedding cache | `put` | `packages/core/src/store/index/embedding-cache.ts` |

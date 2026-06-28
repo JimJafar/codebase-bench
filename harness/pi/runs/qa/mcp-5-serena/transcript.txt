@@ -1,0 +1,81 @@
+Now I have the complete picture. Here is the answer:
+
+---
+
+## Two Listeners
+
+Bootstrapped in [`packages/mcp-server/src/bin/http.ts`](packages/mcp-server/src/bin/http.ts) (lines ~156-168), two `createHttpServer` calls create:
+
+| Listener | Surface | Bind | Paths served |
+|---|---|---|---|
+| `publicServer` | `"public"` | `LIBRARIAN_HOST:LIBRARIAN_PORT` (default `127.0.0.1:3838`) | `/healthz`, `/primer.md`, `/mcp`, `/transcript` |
+| `internalServer` | `"internal"` | `LIBRARIAN_TRPC_HOST:LIBRARIAN_TRPC_PORT` (default `127.0.0.1:3840`) | `/trpc/*` only |
+
+The routing logic lives in [`createRouteHandler`](packages/mcp-server/src/http/routes.ts), which branches on `surface` at the top of the handler. The public listener 404s any `/trpc/*` request; the internal listener 404s everything that isn't `/trpc/*`.
+
+---
+
+## What role `authenticateMcp` resolves per surface
+
+The function [`authenticateMcp`](packages/mcp-server/src/http/auth.ts) branches on its `surface` argument:
+
+- **`"internal"`** — returns `{ role: "admin" }` **immediately** with no bearer token check. The socket isolation (loopback / docker network, never published) is the gate. This is used by the tRPC context factory in [`createContext`](packages/mcp-server/src/trpc/context.ts), which calls `authenticateMcp(req, deps.auth, "internal")`.
+
+- **`"public"`** — **never** resolves to admin. It tries agent credentials first via [`resolveAgent`](packages/mcp-server/src/http/auth.ts) (env token, per-agent map, or DB-minted token), then falls back to `{ role: "agent" }` if `allowNoAuth` is true, else returns `null` (401). Every code path returns `role: "agent"`.
+
+---
+
+## Why `/mcp` can never resolve to admin
+
+In [`createRouteHandler`](packages/mcp-server/src/http/routes.ts), the `/mcp` handler is inside the `surface === "public"` branch and calls:
+
+```ts
+const result = authenticateMcp(req, auth, "public");
+```
+
+Inside [`authenticateMcp`](packages/mcp-server/src/http/auth.ts), the first line is:
+
+```ts
+if (surface === "internal") return { role: "admin" };
+```
+
+Since the surface is `"public"`, that guard is skipped. The remaining code paths are:
+1. `resolveAgent` → always returns `{ role: "agent", ... }`
+2. `config.allowNoAuth` fallback → `{ role: "agent" }`
+3. `null` (401)
+
+There is **no branch** that returns `role: "admin"` on the public surface. The `adminToken` field on `AuthConfig` is never checked by `authenticateMcp` — it only feeds the tRPC context for the `auth.enable` timing-safe compare. This is ADR 0008 P3: the admin token was deliberately removed as a network gate.
+
+---
+
+## Where the `adminOnly` gate is actually enforced
+
+The `adminOnly` gate lives in the MCP dispatch layer, not the HTTP layer. Specifically, [`callTool`](packages/mcp-server/src/mcp/dispatch.ts) (line ~87):
+
+```ts
+if (tool.adminOnly && context.role !== "admin") {
+    throw new Error(`Tool ${name} requires admin authorization.`);
+}
+```
+
+The `ToolDefinition` interface in [`packages/mcp-server/src/mcp/tool.ts`](packages/mcp-server/src/mcp/tool.ts) declares `adminOnly?: boolean` as optional. The gate is also used in [`toolsForRole`](packages/mcp-server/src/mcp/dispatch.ts) which filters out `adminOnly` tools from `tools/list` for non-admin callers.
+
+---
+
+## Why none of the seven tools set it
+
+The seven tools registered in [`packages/mcp-server/src/mcp/tools/index.ts`](packages/mcp-server/src/mcp/tools/index.ts) are:
+
+1. `recall`
+2. `remember`
+3. `flagMemory`
+4. `storeHandoff`
+5. `listHandoffs`
+6. `claimHandoff`
+7. `searchReferences`
+
+A grep for `adminOnly` across all seven tool source files returns **zero matches**. None of them declare `adminOnly: true`. This means:
+
+- All seven tools are callable by both `agent` and `admin` roles
+- The `adminOnly` gate in `callTool` is a **dead path** in practice — it can never trigger because no registered tool satisfies `tool.adminOnly`
+- The distinction between admin and agent for MCP tool calls is effectively moot; the real admin-vs-agent split is at the **HTTP surface level** (which endpoints are reachable from which listener), not at the individual tool level

@@ -1,0 +1,40 @@
+Here is the complete breakdown of `validateOne` in `packages/core/src/grooming-validate.ts` (lines 111–155).
+
+---
+
+## Hard Guards in Execution Order
+
+| # | Guard | Lines | Fixed Reject Reason | Delegated Helper(s) |
+|---|-------|-------|---------------------|---------------------|
+| 1 | **Referential** | 114–117 | `"references a memory not in the evidence"` | `referencedMemoryIds(op)` — extracts `source_memory_ids` / `source_memory_id` per op type |
+| 2 | **Proposed-source** | 121–125 | `"operates on a proposed memory"` | `MUTATES_SOURCE` (constant `ReadonlySet`) — checks whether `op.type` is one of `archive`, `update`, `merge`, `split`; then reads `gate.items.get(id)?.status` |
+| 3 | **Slice-boundary** | 130–132 | `"would change a slice-boundary field (visibility)"` | `patchTouchesBoundary(op.patch)` — returns `patch.visibility !== undefined` |
+| 4 | **Secret** | 135–138 | `"contains secret-looking material"` | `newMemoriesOf(op)` → `memoryHasSecret(m)` (for create/merge/split); `patchHasSecret(op.patch)` (for update). Both delegate to `textHasSecret(fields)` which calls `redactSecrets(field).count > 0` |
+| 5 | **Empty** | 143–145 | `"would create an empty memory"` | `resultingContent(op, gate)` — produces the post-op `Content[]` (title + body), then checks `.trim() === ""` on both |
+| 6 | **Duplicate** | 147–149 | `"would duplicate an active memory"` | `resultingContent(op, gate)` → `duplicatesActive(c, sources, gate.activeMemories)` which compares `curationContentFingerprint` against all non-source active memories |
+| 7 | **Resurrection** | 150–152 | `"would resurrect archived content"` | `resultingContent(op, gate)` → `matchesTombstone(c, gate.tombstoneRefs)` (imported from `grooming-fingerprint.ts`) |
+
+---
+
+## Guards That Run Over Resulting Content (Not Raw Input)
+
+The last three guards — **Empty**, **Duplicate**, and **Resurrection** — all operate over the op's **resulting content** rather than its raw input. They share the same upstream call: `resultingContent(op, gate)` at line 142.
+
+This distinction matters for `update` operations. For an update, `resultingContent` (lines 196–212) merges the patch over the existing memory:
+
+```ts
+// line 207
+{ title: op.patch.title ?? existing.title, body: op.patch.body ?? existing.body }
+```
+
+So an update that sets `body: " "` (whitespace-only) would pass the secret guard (which checks raw patch fields via `patchHasSecret`) but get caught by the empty guard on the resulting content.
+
+By contrast, guards 1–4 inspect the op's raw input:
+- **Referential** checks `op.source_memory_ids` / `op.source_memory_id`
+- **Proposed-source** checks those same IDs against `gate.items`
+- **Slice-boundary** checks `op.patch.visibility`
+- **Secret** checks the raw memory fields from `newMemoriesOf(op)` or raw patch fields from `patchHasSecret`
+
+This design is documented in the file header (lines 10–12):
+
+> *empty/duplicate/resurrection: applied to the RESULTING content of every op (including an update's patched memory), not just brand-new memories.*

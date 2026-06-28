@@ -1,0 +1,63 @@
+Now I have the full picture. Let me provide a thorough answer.
+
+---
+
+## The Seven Hard Guards in `validateOne`
+
+The function `validateOne` at `packages/core/src/grooming-validate.ts:111` applies exactly **seven** hard guards, in this execution order:
+
+### 1. Referential (line 115–117)
+
+- **Reject reason:** `"references a memory not in the evidence"`
+- **Delegates to:** `referencedMemoryIds(op)` (`grooming-validate.ts:161`) — extracts the relevant memory IDs from the op based on its type. Then checks each ID against `gate.items.has(id)` (the evidence bundle map).
+- **Input or result?** Runs over the **raw input** (the op's `source_memory_ids` / `source_memory_id`).
+
+### 2. Proposed-source (line 121–125)
+
+- **Reject reason:** `"operates on a proposed memory"`
+- **Delegates to:** `MUTATES_SOURCE.has(op.type)` (the `ReadonlySet` at `grooming-validate.ts:70` containing `"archive" | "update" | "merge" | "split"`) and `referencedMemoryIds(op)` — then checks `gate.items.get(id)?.status === "proposed"`.
+- **Input or result?** Runs over the **raw input** (the op's source IDs and their evidence status).
+
+### 3. Slice-boundary (line 130–132)
+
+- **Reject reason:** `"would change a slice-boundary field (visibility)"`
+- **Delegates to:** `patchTouchesBoundary(patch)` (`grooming-validate.ts:217`) — returns `patch.visibility !== undefined`.
+- **Input or result?** Runs over the **raw input** (the `op.patch` as emitted by the curator).
+
+### 4. Secret (line 135–138)
+
+- **Reject reason:** `"contains secret-looking material"`
+- **Delegates to:** `newMemoriesOf(op)` (`grooming-validate.ts:176`) to extract brand-new memory payloads, then:
+  - `memoryHasSecret(m)` (`grooming-validate.ts:221`) for each new memory, which calls
+  - `textHasSecret(fields)` (`grooming-validate.ts:234`), which calls
+  - `redactSecrets(field)` from `grooming-redaction.ts` (the actual detection engine).
+  - For update ops: `patchHasSecret(patch)` (`grooming-validate.ts:225`), which also delegates to `textHasSecret`.
+- **Input or result?** Runs over the **raw input** (the op's `memory`/`replacement`/`replacements`/`patch` fields as emitted).
+
+### 5. Empty (line 143–145)
+
+- **Reject reason:** `"would create an empty memory"`
+- **Delegates to:** `resultingContent(op, gate)` (`grooming-validate.ts:196`) — computes the post-op content by merging an update's patch over the existing memory, or returning create/merge/split payloads directly. Then checks `c.title.trim() === "" || c.body.trim() === ""`.
+- **Input or result?** Runs over the **resulting content**.
+
+### 6. Duplicate (line 147–149)
+
+- **Reject reason:** `"would duplicate an active memory"`
+- **Delegates to:** `resultingContent(op, gate)` for the post-op content, then `duplicatesActive(content, sources, gate.activeMemories)` (`grooming-validate.ts:241`), which computes `curationContentFingerprint(title, body)` (from `grooming-fingerprint.ts`) and compares it against every active memory not in the op's own source set.
+- **Input or result?** Runs over the **resulting content**.
+
+### 7. Resurrection (line 150–152)
+
+- **Reject reason:** `"would resurrect archived content"`
+- **Delegates to:** `resultingContent(op, gate)` for the post-op content, then `matchesTombstone(content, gate.tombstoneRefs)` (imported from `grooming-fingerprint.ts:25`) — checks whether the resulting content matches any tombstoned (previously archived) memory's fingerprint.
+- **Input or result?** Runs over the **resulting content**.
+
+---
+
+## Summary: Which Guards Run Over Resulting Content?
+
+The last **three** guards — **Empty**, **Duplicate**, and **Resurrection** — run over the op's **resulting content** rather than its raw input. This is made explicit in the file's header comment (lines 11–12):
+
+> empty/duplicate/resurrection: applied to the RESULTING content of every op (including an update's patched memory), not just brand-new memories.
+
+The `resultingContent(op, gate)` helper at line 196 is the key: for an `update` op it merges the patch over the existing memory (`op.patch.title ?? existing.title`), while for `create`/`merge`/`split` it returns the payloads as-is. The first four guards (Referential, Proposed-source, Slice-boundary, Secret) inspect the raw input fields of the operation directly.

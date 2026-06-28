@@ -1,0 +1,141 @@
+Now I have the complete picture. Here is the answer:
+
+---
+
+## The Curator's Job Across Intake and Grooming
+
+The curator is the LLM-powered curation agent that maintains the memory store. It operates in two modes:
+
+- **Intake** (`CuratorConsumer = "intake"` in [`curator-consumers.ts`](packages/core/src/curator-consumers.ts)): a single inbox submission arrives → the curator returns **one judgment** about how it fits into the existing corpus.
+- **Grooming** (`CuratorConsumer = "grooming"` in [`curator-consumers.ts`](packages/core/src/curator-consumers.ts)): a slice of the corpus is reviewed → the curator returns a **batch of operations** to improve the store (merge near-duplicates, archive obsolete memories, split overloaded ones, etc.).
+
+Both modes share the **same unified system prompt** (the `CORE` constant in [`curator-prompt.ts`](packages/core/src/curator-prompt.ts)) and the **same six-operation vocabulary** (`CuratorOperationType` in [`curator-apply-policy.ts`](packages/core/src/curator-apply-policy.ts)).
+
+---
+
+## The Six Operation Types
+
+The canonical vocabulary is `CuratorOperationType = "create" | "update" | "merge" | "split" | "archive" | "noop"` — defined in [`curator-apply-policy.ts`](packages/core/src/curator-apply-policy.ts). Intake maps its wire actions onto this vocabulary via `INTAKE_OPERATION_OF` in [`intake/apply.ts`](packages/core/src/intake/apply.ts): `augment` → `update`, `supersede` → `update`.
+
+### 1. `create`
+
+**(a) Schema**
+- **Intake**: `CreateJudgment` in [`intake/judge.ts`](packages/core/src/intake/judge.ts) — `{ action: "create", title, body, tags, rationale, confidence }`
+- **Grooming**: `CreateSchema` in [`grooming-output.ts`](packages/core/src/grooming-output.ts) — `{ type: "create", memory: MemoryInput, rationale, confidence }`
+
+**(b) Hard guards in `validateOperations`** ([`grooming-validate.ts`](packages/core/src/grooming-validate.ts))
+- **Secret guard**: `memoryHasSecret(op.memory)` — title, body, tags, applies_to are checked via `textHasSecret` using [`grooming-redaction.ts`](packages/core/src/grooming-redaction.ts)
+- **Empty guard**: resulting title/body must not be empty (checked on `op.memory.title`/`op.memory.body`)
+- **Duplicate guard**: `duplicatesActive()` — the new memory's content fingerprint must not match any existing active memory
+- **Resurrection guard**: `matchesTombstone()` — must not recreate deliberately archived content
+- *(Intake has no separate `validateOperations` step; the schema validation in `parseIntakeJudgment` is the gate, plus the apply layer's no-clobber check for augment)*
+
+**(c) `decideApplication`** ([`curator-apply-policy.ts`](packages/core/src/curator-apply-policy.ts))
+- Falls through to confidence check: `confidence >= threshold` → `"apply"`, otherwise → `"propose"`
+- Also subject to `forceProposal` and `targetRequiresApproval` (create returns `false` from `touchesProtected`, so `targetRequiresApproval` is always false for pure creates)
+
+---
+
+### 2. `update`
+
+**(a) Schema**
+- **Intake**: Two wire forms — `AugmentJudgment` (`{ action: "augment", target_id, addition, rationale, confidence }`) and `SupersedeJudgment` (`{ action: "supersede", target_id, title, body, rationale, confidence }`) in [`intake/judge.ts`](packages/core/src/intake/judge.ts). Both map to `update` via `INTAKE_OPERATION_OF`.
+- **Grooming**: `UpdateSchema` in [`grooming-output.ts`](packages/core/src/grooming-output.ts) — `{ type: "update", source_memory_id, patch: MemoryPatch, rationale, confidence }`
+
+**(b) Hard guards in `validateOperations`**
+- **Referential guard**: `source_memory_id` must exist in the evidence bundle (`gate.items.has(id)`)
+- **Proposed-source guard**: `MUTATES_SOURCE.has("update")` — the source must not have `status === "proposed"`
+- **Slice-boundary guard**: `patchTouchesBoundary(op.patch)` — the patch must not set `visibility` (would change a slice-boundary field)
+- **Secret guard**: `patchHasSecret(op.patch)` — patched fields checked for secret-looking content
+- **Empty guard**: the resulting content (patch merged over existing) must not produce empty title/body
+- **Duplicate guard**: resulting content must not duplicate an active memory
+- **Resurrection guard**: resulting content must not match a tombstone
+- *(Intake apply layer adds the **no-clobber guard** via `preservesOriginal()` in [`intake/edit.ts`](packages/core/src/intake/edit.ts) for augment — ensures existing content survives verbatim)*
+
+**(c) `decideApplication`**
+- Falls through to confidence check: `confidence >= threshold` → `"apply"`, otherwise → `"propose"`
+- `targetRequiresApproval` comes from `touchesProtected` — true if the source memory has `requiresApproval === true`
+
+---
+
+### 3. `merge`
+
+**(a) Schema**
+- **Intake**: NOT admitted (the prompt explicitly states "Cross-doc merge is not an intake judgment — grooming consolidates docs")
+- **Grooming**: `MergeSchema` in [`grooming-output.ts`](packages/core/src/grooming-output.ts) — `{ type: "merge", source_memory_ids: string[] (min 2), replacement: MemoryInput, rationale, confidence }`
+
+**(b) Hard guards in `validateOperations`**
+- **Referential guard**: every `source_memory_ids` must exist in evidence
+- **Proposed-source guard**: no source may have `status === "proposed"`
+- **Secret guard**: `memoryHasSecret(op.replacement)`
+- **Empty guard**: replacement title/body must not be empty
+- **Duplicate guard**: replacement content must not duplicate an active memory (excluding the merge's own sources)
+- **Resurrection guard**: replacement must not match a tombstone
+
+**(c) `decideApplication`**
+- Falls through to confidence check: `confidence >= threshold` → `"apply"`, otherwise → `"propose"`
+- `targetRequiresApproval` is true if **any** source memory has `requiresApproval === true` (`op.source_memory_ids.some(sourceProtected)`)
+
+---
+
+### 4. `split`
+
+**(a) Schema**
+- **Intake**: `SplitJudgment` in [`intake/judge.ts`](packages/core/src/intake/judge.ts) — `{ action: "split", target_id, replacements: [{ title, body, tags }] (min 2), rationale, confidence }`
+- **Grooming**: `SplitSchema` in [`grooming-output.ts`](packages/core/src/grooming-output.ts) — `{ type: "split", source_memory_id, replacements: MemoryInput[] (min 2), rationale, confidence }`
+
+**(b) Hard guards in `validateOperations`**
+- **Referential guard**: `source_memory_id` must exist in evidence
+- **Proposed-source guard**: source must not have `status === "proposed"`
+- **Secret guard**: each replacement checked via `memoryHasSecret`
+- **Empty guard**: each replacement's title/body must not be empty
+- **Duplicate guard**: each replacement must not duplicate an active memory
+- **Resurrection guard**: each replacement must not match a tombstone
+
+**(c) `decideApplication`**
+- **Always returns `"propose"`** — the hard-coded rule: `if (input.operation === "archive" || input.operation === "split") return "propose"`. Split destroys/restructures information, so it never auto-applies regardless of confidence.
+
+---
+
+### 5. `archive`
+
+**(a) Schema**
+- **Intake**: `ArchiveJudgment` in [`intake/judge.ts`](packages/core/src/intake/judge.ts) — `{ action: "archive", target_id, rationale, confidence }`
+- **Grooming**: `ArchiveSchema` in [`grooming-output.ts`](packages/core/src/grooming-output.ts) — `{ type: "archive", source_memory_ids: string[] (min 1), rationale, confidence }`
+
+**(b) Hard guards in `validateOperations`**
+- **Referential guard**: every referenced id must exist in evidence
+- **Proposed-source guard**: no source may have `status === "proposed"` (archive is in `MUTATES_SOURCE`)
+- *(No secret/empty/duplicate/resurrection guards apply — archive produces no new content)*
+
+**(c) `decideApplication`**
+- **Always returns `"propose"`** — the hard-coded rule: `if (input.operation === "archive" || input.operation === "split") return "propose"`. Archive destroys information, so it never auto-applies.
+
+---
+
+### 6. `noop`
+
+**(a) Schema**
+- **Intake**: `NoopJudgment` in [`intake/judge.ts`](packages/core/src/intake/judge.ts) — `{ action: "noop", rationale, confidence }`
+- **Grooming**: `NoopSchema` in [`grooming-output.ts`](packages/core/src/grooming-output.ts) — `{ type: "noop", source_memory_ids: string[], rationale, confidence }`
+
+**(b) Hard guards in `validateOperations`**
+- **Referential guard**: `source_memory_ids` must exist in evidence
+- *(No other guards — noop produces no new content and mutates nothing)*
+
+**(c) `decideApplication`**
+- **Always returns `"skip"`** — the first check: `if (input.operation === "noop") return "skip"`. No mutation, no proposal.
+
+---
+
+## Why Intake and Grooming Converge
+
+They converge at three levels:
+
+1. **One prompt** — `buildCuratorPrompt()` in [`curator-prompt.ts`](packages/core/src/curator-prompt.ts) assembles the same `CORE` system prompt (role, six-operation vocabulary, curation principles, untrusted-data framing) for both modes, differentiated only by the mode section (`INTAKE_MODE` vs `GROOMING_MODE`).
+
+2. **One vocabulary** — Intake's wire actions (`create`, `augment`, `supersede`, `archive`, `split`, `noop`) are mapped onto the canonical `CuratorOperationType` by `INTAKE_OPERATION_OF` in [`intake/apply.ts`](packages/core/src/intake/apply.ts). The key mapping: `augment` and `supersede` both become `"update"`.
+
+3. **One apply rule** — `decideApplication()` in [`curator-apply-policy.ts`](packages/core/src/curator-apply-policy.ts) is the single decision function for both paths. The module comment states: "The ONE curator apply rule (rethink D13, spec §5.3). Every apply/propose/skip verdict in the system — intake apply (`intake/apply.ts`) and grooming apply (`grooming-apply.ts`) — is produced HERE and nowhere else." Both `applyIntakeJudgment()` and `applyOperations()` call it with the same `ApplyDecisionInput` shape, sharing the single `curator.apply.confidence_threshold` knob.
+
+This convergence ensures consistent curation policy: the same confidence threshold, the same hard rules (archive/split always propose, noop always skip, protected targets always propose), and the same principles — regardless of whether the judgment came from intake or grooming.

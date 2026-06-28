@@ -1,0 +1,39 @@
+Now let me confirm the seven tools and verify none set `adminOnly`:
+Here's the full picture:
+
+## Two listeners
+
+Both created in `packages/mcp-server/src/bin/http.ts:187-200` via `createHttpServer` (`packages/mcp-server/src/http/server.ts:28`):
+
+| Listener | Surface | Bind | Paths served |
+|---|---|---|---|
+| `publicServer` | `"public"` | `LIBRARIAN_HOST:LIBRARIAN_PORT` (default `127.0.0.1:3838`) | `/mcp`, `/healthz`, `/primer.md`, `/transcript` |
+| `internalServer` | `"internal"` | `LIBRARIAN_TRPC_HOST:LIBRARIAN_TRPC_PORT` (default `127.0.0.1:3840`) | `/trpc/*` only |
+
+Route dispatch is in `packages/mcp-server/src/http/routes.ts:70-183`. The internal listener 404s anything not starting with `/trpc/` (line 83). The public listener 404s `/trpc/*` by falling through to the bottom (line 178).
+
+## What `authenticateMcp` resolves
+
+`authenticateMcp` in `packages/mcp-server/src/http/auth.ts:64` branches on the `surface` parameter:
+
+- **`"internal"`** — immediately returns `{ role: "admin" }` at line 70. No bearer token needed; the socket binding is the gate.
+- **`"public"`** — calls `resolveAgent` (line 85) which checks the `Authorization: Bearer` header against `agentTokenMap`, `agentToken`, and `verifyDbToken` — all returning `{ role: "agent" }`. If no token matches, falls through to `allowNoAuth` (line 79) which also returns `{ role: "agent" }`. Nothing else returns `admin`.
+
+## Why `/mcp` can never resolve to admin
+
+Three independent guarantees:
+
+1. **Listener isolation** — `/mcp` is handled only on the `public` surface (`routes.ts:142`). The `internal` listener 404s it.
+2. **No admin path in `authenticateMcp` for `"public"`** — the only `admin` return is at line 70, guarded by `surface === "internal"`. For `"public"`, every code path returns `{ role: "agent" }` or `null`.
+3. **The comment at `routes.ts:143`** explicitly states: *"Public surface: agent-role only — authenticateMcp has NO admin path here."*
+
+## Where `adminOnly` is enforced
+
+The gate lives in `packages/mcp-server/src/mcp/dispatch.ts`, in two places within `callTool` (line 79) and `toolsForRole` (line 123):
+
+- **Line 87**: `if (tool.adminOnly && context.role !== "admin")` — throws `"Tool ${name} requires admin authorization."` at call time.
+- **Line 125**: `tools.filter((tool) => !tool.adminOnly)` — hides `adminOnly` tools from `tools/list` responses for non-admin roles.
+
+The `adminOnly` property is defined as optional on `ToolDefinition` in `packages/mcp-server/src/mcp/tool.ts:33`. None of the seven tools in `packages/mcp-server/src/mcp/tools/` (`recall`, `remember`, `flagMemory`, `storeHandoff`, `listHandoffs`, `claimHandoff`, `searchReferences`) set it. The test at `packages/mcp-server/tests/mcp/tool-registry.test.ts:78` asserts this invariant.
+
+So the `adminOnly` gate is a structural enforcement point in the MCP dispatch layer — it would block any agent from calling an admin-only tool — but currently no tool claims that privilege. Admin-only operations live exclusively on the tRPC side (internal listener), not on the MCP tool surface.

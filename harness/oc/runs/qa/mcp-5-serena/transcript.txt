@@ -1,0 +1,50 @@
+Now I have the full picture. Here's the answer:
+
+---
+
+## Two listeners
+
+Booted in `packages/mcp-server/src/bin/http.ts`:
+
+| Listener | Bound at | Surface | Paths served |
+|---|---|---|---|
+| **Public** (`publicServer`) | `host:port` (LIBRARIAN_HOST:PORT, default `127.0.0.1:3838`) | `"public"` | `/mcp`, `/healthz`, `/primer.md`, `/transcript` |
+| **Internal** (`internalServer`) | `trpcHost:trpcPort` (LIBRARIAN_TRPC_HOST:PORT, default `127.0.0.1:3840`) | `"internal"` | `/trpc/*` only |
+
+Created at lines 187-200 of `bin/http.ts`, started at lines 418 and 425. The route handler in `packages/mcp-server/src/http/routes.ts` branches on `surface` (line 76): the internal listener only routes `/trpc/*` (line 77), everything else 404s (line 83). The public listener serves its agent paths and explicitly 404s `/trpc/*` (lines 138-140).
+
+## What `authenticateMcp` resolves per surface
+
+`authenticateMcp` in `packages/mcp-server/src/http/auth.ts:64` branches on the `surface` parameter:
+
+- **`"internal"`** — returns `{ role: "admin" }` unconditionally (line 70). No bearer token is checked; the socket itself is the boundary.
+- **`"public"`** — agent-role only. It tries, in order:
+  1. `resolveAgent` (line 74) — checks Bearer against `agentTokenMap`, `agentToken`, then `verifyDbToken` (DB-minted tokens). All return `{ role: "agent" }`.
+  2. `config.allowNoAuth` bypass (line 79) — returns `{ role: "agent" }`.
+  3. Otherwise `null` → 401.
+
+The tRPC context factory (`packages/mcp-server/src/trpc/context.ts:51`) calls `authenticateMcp(req, deps.auth, "internal")`, so every tRPC request resolves to admin. The `/mcp` handler (`routes.ts:145`) calls `authenticateMcp(req, auth, "public")`, so every MCP request resolves to agent (or null).
+
+## Why `/mcp` can never resolve to admin
+
+Three independent guarantees:
+
+1. **The public surface passes `"public"` to `authenticateMcp`** (`routes.ts:145`). The function's first branch (line 70) only fires for `"internal"`. There is no code path in `authenticateMcp` that returns `role: "admin"` when `surface === "public"`.
+
+2. **`/trpc/*` is not served on the public listener** (`routes.ts:138-140`). The public handler falls through to the 404 floor for `/trpc/*` — the admin tRPC procedures are simply unreachable on the network-facing port.
+
+3. **`resolveAgent` never returns admin** (`auth.ts:84`). All three credential checks (env token, token map, DB verifier) return `{ role: "agent" }`.
+
+## Where `adminOnly` is actually enforced for tool calls
+
+The `adminOnly` gate lives in `packages/mcp-server/src/mcp/dispatch.ts:87`:
+
+```ts
+if (tool.adminOnly && context.role !== "admin") {
+  throw new Error(`Tool ${name} requires admin authorization.`);
+}
+```
+
+It's checked in the `callTool` function, invoked from `dispatchMcp` on `tools/call` (line 42). The `context.role` comes from the authenticated result of the HTTP layer, which for `/mcp` is always `"agent"`.
+
+**None of the seven tools set `adminOnly`** — confirmed by the test at `packages/mcp-server/tests/mcp/tool-registry.test.ts:76-79` and the absence of `adminOnly` in any file under `packages/mcp-server/src/mcp/tools/`. The `adminOnly` field exists on the `ToolDefinition` interface (`packages/mcp-server/src/mcp/tool.ts:33`) as a reserved gate for future admin-only MCP tools, but the current seven verbs (`recall`, `remember`, `flag_memory`, `store_handoff`, `list_handoffs`, `claim_handoff`, `search_references`) are all agent-callable. The admin surface operates through tRPC procedures (on the internal listener), not through MCP tools.

@@ -1,0 +1,147 @@
+Now I have a complete picture. Let me compile the answer.
+
+---
+
+## The Curator's Job Across Intake and Grooming
+
+The curator is a single editorial system with **two consumer jobs** — `intake` and `grooming` — that share one apply policy, one confidence threshold, and one operation vocabulary. Defined in [`curator-consumers.ts`](packages/core/src/curator-consumers.ts) as `CuratorConsumer = "intake" | "grooming"`.
+
+- **Intake** (`intake-tick.ts` → `store.runIntakeSweep`) processes the inbox one submission at a time. Each submission is judged independently by the LLM, producing an `IntakeJudgment` (parsed in [`intake/judge.ts`](packages/core/src/intake/judge.ts)), then routed through the apply rule in [`intake/apply.ts`](packages/core/src/intake/apply.ts).
+
+- **Grooming** (`grooming-tick.ts` → `runDueCuration` in `grooming-enqueue.ts` → `grooming-worker.ts`) processes entire evidence slices (batches of memories) at once. The LLM emits a batch of `GroomingOperation`s (parsed in [`grooming-output.ts`](packages/core/src/grooming-output.ts)), validated in [`grooming-validate.ts`](packages/core/src/grooming-validate.ts), then applied in [`grooming-apply.ts`](packages/core/src/grooming-apply.ts).
+
+Both converge on **the same apply decision function**: `decideApplication` in [`curator-apply-policy.ts`](packages/core/src/curator-apply-policy.ts).
+
+---
+
+## The Six Operation Types
+
+The unified vocabulary is `CuratorOperationType` (`curator-apply-policy.ts`):
+
+```
+"create" | "update" | "merge" | "split" | "archive" | "noop"
+```
+
+Intake's judge actions map onto it via `INTAKE_OPERATION_OF` (`intake/apply.ts`):
+- `create` → `create`
+- `augment` → `update`
+- `supersede` → `update`
+- `archive` → `archive`
+- `split` → `split`
+- `noop` → `noop`
+
+(Intake has no `merge` — that's grooming-only, since merge requires seeing multiple memories in context.)
+
+---
+
+### For each operation type:
+
+#### 1. `create`
+
+**(a) Schema:** `CreateSchema` in `grooming-output.ts` — a strict object with `type: "create"`, a `memory` field (`GroomingMemoryInputSchema`), `rationale` (non-empty string), and `confidence` (0–1 number).
+
+Intake side: `CreateJudgment` in `intake/judge.ts` — `action: "create"`, `title`, `body`, `tags`, `rationale`, `confidence`.
+
+**(b) Hard guards in `validateOperations`** (`grooming-validate.ts`):
+- Referential: not applicable (create has no source ids)
+- Secret: `memoryHasSecret` checks title, body, tags, applies_to for secret-looking content
+- Empty: resulting title/body must be non-empty
+- Duplicate: resulting content must not fingerprint-match any active memory
+- Resurrection: resulting content must not match any tombstone
+
+**(c) `decideApplication`** (`curator-apply-policy.ts`): Falls through to the confidence gate — `confidence >= threshold` → `"apply"`, otherwise `"propose"`. If `forceProposal` or `targetRequiresApproval` is true → always `"propose"`.
+
+---
+
+#### 2. `update`
+
+**(a) Schema:** `UpdateSchema` in `grooming-output.ts` — `type: "update"`, `source_memory_id` (non-empty string), `patch` (`GroomingMemoryPatchSchema` — partial, all fields optional), `rationale`, `confidence`.
+
+Intake side: `AugmentJudgment` or `SupersedeJudgment` in `intake/judge.ts`, both mapping to `update`.
+
+**(b) Hard guards:**
+- Referential: `source_memory_id` must exist in evidence bundle
+- Proposed-source: if the source memory has `status: "proposed"`, reject
+- Slice-boundary: if `patch.visibility` is defined, reject ("would change a slice-boundary field")
+- Secret: `patchHasSecret` checks the patch fields
+- Empty: the **resulting** content (patch merged over existing) must have non-empty title/body
+- Duplicate: resulting content must not fingerprint-match any other active memory
+- Resurrection: resulting content must not match any tombstone
+
+**(c) `decideApplication`:** Same confidence gate as create. If the source memory has `requires_approval=true`, the `targetRequiresApproval` flag is set by `touchesProtected` → always `"propose"`.
+
+---
+
+#### 3. `merge`
+
+**(a) Schema:** `MergeSchema` in `grooming-output.ts` — `type: "merge"`, `source_memory_ids` (≥2 ids), `replacement` (`GroomingMemoryInputSchema`), `rationale`, `confidence`.
+
+**(b) Hard guards:**
+- Referential: all `source_memory_ids` must be in evidence
+- Proposed-source: none of the sources may be `status: "proposed"`
+- Secret: `memoryHasSecret` on the `replacement`
+- Empty: replacement title/body non-empty
+- Duplicate: replacement must not fingerprint-match any active memory not in the source set
+- Resurrection: replacement must not match any tombstone
+
+**(c) `decideApplication`:** Same confidence gate. If any source has `requires_approval=true`, `targetRequiresApproval` is true → `"propose"`.
+
+---
+
+#### 4. `split`
+
+**(a) Schema:** `SplitSchema` in `grooming-output.ts` — `type: "split"`, `source_memory_id` (non-empty string), `replacements` (≥2 `GroomingMemoryInputSchema`), `rationale`, `confidence`.
+
+**(b) Hard guards:**
+- Referential: `source_memory_id` must be in evidence
+- Proposed-source: source must not be `status: "proposed"`
+- Secret: each replacement checked via `memoryHasSecret`
+- Empty: each replacement must have non-empty title/body
+- Duplicate: no replacement may fingerprint-match any active memory other than the source
+- Resurrection: no replacement may match any tombstone
+
+**(c) `decideApplication`:** **Always `"propose"`** regardless of confidence. The function checks `operation === "split"` before the confidence gate (line 44 of `curator-apply-policy.ts`). This is because split is one of the two operations that "destroy or restructure information."
+
+---
+
+#### 5. `archive`
+
+**(a) Schema:** `ArchiveSchema` in `grooming-output.ts` — `type: "archive"`, `source_memory_ids` (≥1 id), `rationale`, `confidence`.
+
+**(b) Hard guards:**
+- Referential: all `source_memory_ids` must be in evidence
+- Proposed-source: none may be `status: "proposed"`
+- Empty/duplicate/resurrection: not applicable (archive produces no new content)
+- Secret: not applicable (no new content)
+
+**(c) `decideApplication`:** **Always `"propose"`** regardless of confidence. Same structural reason as split — archive "destroys information." In both grooming (`grooming-apply.ts`) and intake (`intake/apply.ts`), the propose path flags the target(s) into the review queue rather than archiving them directly.
+
+---
+
+#### 6. `noop`
+
+**(a) Schema:** `NoopSchema` in `grooming-output.ts` — `type: "noop"`, `source_memory_ids` (array of ids), `rationale`, `confidence`.
+
+**(b) Hard guards:**
+- Referential: all `source_memory_ids` must be in evidence
+- No content guards (noop produces no new content and mutates nothing)
+
+**(c) `decideApplication`:** **Always `"skip"`** — the first check in the function (line 40 of `curator-apply-policy.ts`). This is the only operation type that can never reach `"apply"` or `"propose"`.
+
+---
+
+## Why Intake and Grooming Converge
+
+They converge on **one decision function** (`decideApplication`) and **one confidence threshold** (`curator.apply.confidence_threshold`, default 0.8) for several reasons:
+
+1. **Unified apply rule (rethink D13):** The module comment in `curator-apply-policy.ts` states: "Every apply/propose/skip verdict in the system — intake apply and grooming apply — is produced HERE and nowhere else." The rule is enforced by **operation type**, not by model-self-reported risk.
+
+2. **Shared threshold knob:** `readApplyConfidenceThreshold` is called from both `runIntakeTick` (line 110 of `intake-tick.ts`) and `runGroomingTick` (line 101 of `grooming-tick.ts`), reading the same `curator.apply.confidence_threshold` setting. Pre-rethink per-job thresholds are retired.
+
+3. **Intake maps onto grooming's vocabulary:** `INTAKE_OPERATION_OF` in `intake/apply.ts` translates intake's judge actions (`augment`/`supersede`) into the grooming operation vocabulary (`update`), so the same decision function handles both.
+
+4. **Post-intake grooming trigger:** `maybeTriggerGroomingAfterIntake` (`grooming-trigger.ts`) bridges the two — after intake applies its decisions, it counts the applied operations and can auto-enqueue a grooming pass. This creates a pipeline: intake ingests, grooming reconciles.
+
+5. **Shared consumer infrastructure:** `curator-consumers.ts` provides `readConsumerConfig`, `resolveConsumerToken`, and `CURATOR_CONSUMERS` for both jobs. They share LLM client creation (`createGroomingLlmClient`), prompt addendum reading (`readJobAddendum`), and pause-for-restore gating (`isCuratorPausedForRestore`).
+
+The convergence ensures **one policy surface** for the operator to tune (a single confidence threshold), **consistent safety guarantees** (archive/split always propose regardless of which job emits them), and **a single audit trail** (the curation operation store records both intake and grooming decisions with the same status vocabulary: `applied`/`proposed`/`skipped`/`failed`).

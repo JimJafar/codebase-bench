@@ -1,0 +1,16 @@
+[0m
+> build · Qwen3.6-27B-Q5-MTP-TP
+[0m
+[0m✱ [0mGlob "**/*.ts"[90m in packages · 100 matches[0m
+[0m✱ [0mGrep "authenticateMcp"[90m in . · 37 matches[0m
+[0m✱ [0mGrep "adminOnly"[90m in . · 4 matches[0m
+[0m✱ [0mGrep "createServer|listen\("[90m in packages · 9 matches[0m
+[0m→ [0mRead packages/mcp-server/src/bin/http.ts
+[0m→ [0mRead packages/mcp-server/src/http/auth.ts
+[0m→ [0mRead packages/mcp-server/src/http/routes.ts
+[0m→ [0mRead packages/mcp-server/src/mcp/dispatch.ts
+[0m→ [0mRead packages/mcp-server/src/mcp/tool.ts
+[0m→ [0mRead packages/mcp-server/src/trpc/context.ts
+[0m→ [0mRead packages/mcp-server/src/mcp/tools/index.ts
+[0m✱ [0mGrep "adminOnly"[90m in packages/mcp-server/src/mcp/tools · 0 matches[0m
+[0m→ [0mRead packages/mcp-server/src/http/server.ts

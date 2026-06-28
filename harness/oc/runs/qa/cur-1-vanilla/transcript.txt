@@ -1,0 +1,92 @@
+Now let me check the intake-side validation guards and the convergence point between intake and grooming:
+Now let me verify the convergence — how intake and grooming share the same decision function and prompt core:
+Now I have everything needed. Here is the answer:
+
+---
+
+## The curator's job
+
+The curator is the LLM-driven memory curation engine with two jobs:
+
+- **Intake** — a single inbox submission arrives; the curator judges how it fits against existing candidates and the corpus table-of-contents, emitting one judgment.
+- **Grooming** — the curator reviews a slice of the corpus in batch, emitting operations that improve the store (merge near-duplicates, archive obsolete, split overloaded, correct stale).
+
+Both share one system-prompt core (`CORE` in `curator-prompt.ts:50`), one operation vocabulary, and one apply-decision function.
+
+---
+
+## Six operation types
+
+The unified vocabulary is `CuratorOperationType` in `curator-apply-policy.ts:22`:
+
+```
+"create" | "update" | "merge" | "split" | "archive" | "noop"
+```
+
+Intake's wire actions `augment` / `supersede` map to `update` via `INTAKE_OPERATION_OF` in `intake/apply.ts:100`.
+
+---
+
+## Per-operation: schema, guards, and decideApplication
+
+### 1. `create`
+
+| | |
+|---|---|
+| **(a) Schema** | Intake: `CreateJudgment` (`z.strictObject` with `action: "create"`, `title`, `body`, `tags`, `rationale`, `confidence`) in `intake/judge.ts:21`. Grooming: `CreateSchema` (`type: "create"`, `memory: GroomingMemoryInputSchema`, `rationale`, `confidence`) in `grooming-output.ts:85`. |
+| **(b) Guards** | Intake: none beyond schema — no existing target to validate against. Grooming: referential (no source ids, so vacuously passes), secret guard on `memory` fields (`grooming-validate.ts:136`), empty guard on `memory.title`/`memory.body` (`grooming-validate.ts:143`), duplicate guard against active memories (`grooming-validate.ts:147`), resurrection guard against tombstones (`grooming-validate.ts:150`). |
+| **(c) `decideApplication`** | `confidence >= threshold && !forceProposal && !targetRequiresApproval` → `"apply"` (executes `store.createMemory`); otherwise → `"propose"` (files a proposed doc with `requires_approval: true`). (`curator-apply-policy.ts:44`) |
+
+### 2. `update` (intake wire: `augment` / `supersede`)
+
+| | |
+|---|---|
+| **(a) Schema** | Intake: `AugmentJudgment` (`action: "augment"`, `target_id`, `addition`, `rationale`, `confidence`) in `intake/judge.ts:30`; `SupersedeJudgment` (`action: "supersede"`, `target_id`, `title`, `body`, `rationale`, `confidence`) in `intake/judge.ts:38`. Grooming: `UpdateSchema` (`type: "update"`, `source_memory_id`, `patch: GroomingMemoryPatchSchema`, `rationale`, `confidence`) in `grooming-output.ts:64`. |
+| **(b) Guards** | Intake: target must exist in store (`intake/apply.ts:229` for augment, `intake/apply.ts:240` for supersede); augment only: `preservesOriginal(target.body, body)` no-clobber guard (`intake/apply.ts:233`, function in `intake/edit.ts:38`). Grooming: referential (`source_memory_id` in evidence, `grooming-validate.ts:115`), not-proposed-source (`grooming-validate.ts:123`), slice-boundary — `patch.visibility` must be absent (`grooming-validate.ts:130`), secret guard on patch fields (`grooming-validate.ts:136`), empty/duplicate/resurrection on the *resulting* patched content (`grooming-validate.ts:142-151`). |
+| **(c) `decideApplication`** | Same as `create`: confidence gate at threshold, `forceProposal` and `targetRequiresApproval` force `"propose"`. On apply: augment appends via `augmentBody` (`intake/apply.ts:230`); supersede replaces title+body (`intake/apply.ts:243`). Grooming apply patches the source (`grooming-apply.ts:158`). |
+
+### 3. `merge`
+
+| | |
+|---|---|
+| **(a) Schema** | Intake: **not available** — intake prompt explicitly says *"Cross-doc merge is not an intake judgment"* (`curator-prompt.ts:80`). Grooming: `MergeSchema` (`type: "merge"`, `source_memory_ids: z.array(id).min(2)`, `replacement: GroomingMemoryInputSchema`, `rationale`, `confidence`) in `grooming-output.ts:71`. |
+| **(b) Guards** | Grooming only: referential (all `source_memory_ids` in evidence), not-proposed-source for each source, secret guard on `replacement`, empty/duplicate/resurrection on `replacement` content. |
+| **(c) `decideApplication`** | Same confidence gate. On apply: creates the merged replacement, then archives the superseded sources atomically via `mergeMemory` with `archiveActorId` (`grooming-apply.ts:167`). On propose: creates replacement at `requires_approval: true`, leaves sources active — admin archives on accept (`grooming-apply.ts:200`). |
+
+### 4. `split`
+
+| | |
+|---|---|
+| **(a) Schema** | Intake: `SplitJudgment` (`action: "split"`, `target_id`, `replacements: z.array({...}).min(2)`, `rationale`, `confidence`) in `intake/judge.ts:69`. Grooming: `SplitSchema` (`type: "split"`, `source_memory_id`, `replacements: z.array(GroomingMemoryInputSchema).min(2)`, `rationale`, `confidence`) in `grooming-output.ts:78`. |
+| **(b) Guards** | Intake: target must be an existing candidate (`intake/apply.ts:183`). Grooming: referential (`source_memory_id` in evidence), not-proposed-source, secret guard on each replacement, empty/duplicate/resurrection on each replacement. |
+| **(c) `decideApplication`** | **Always `"propose"`** regardless of confidence — line `curator-apply-policy.ts:43`: `if (input.operation === "split") return "propose"`. Intake: spins replacements as proposed docs with `supersedes: [target_id]`, source stays active (`intake/apply.ts:180-195`). Grooming: same — proposed replacements at `requires_approval: true`, source stays active (`grooming-apply.ts:216-221`). |
+
+### 5. `archive`
+
+| | |
+|---|---|
+| **(a) Schema** | Intake: `ArchiveJudgment` (`action: "archive"`, `target_id`, `rationale`, `confidence`) in `intake/judge.ts:47`. Grooming: `ArchiveSchema` (`type: "archive"`, `source_memory_ids: z.array(id).min(1)`, `rationale`, `confidence`) in `grooming-output.ts:58`. |
+| **(b) Guards** | Intake: target must exist (`intake/apply.ts:205`); idempotency — if curator actor already has an open flag on the target, skip (`intake/apply.ts:206`). Grooming: referential (all `source_memory_ids` in evidence), not-proposed-source, no secret guard needed (archive produces no new content). |
+| **(c) `decideApplication`** | **Always `"propose"`** — `curator-apply-policy.ts:43`. Never auto-applies. Intake: flags the target via `store.flagMemory` with the redacted rationale (`intake/apply.ts:207-212`), outcome `flagged_for_archive`. Grooming: same flag-review queue — each source flagged, idempotent per source (skips if curator already has an open flag, `grooming-apply.ts:249-258`). |
+
+### 6. `noop`
+
+| | |
+|---|---|
+| **(a) Schema** | Intake: `NoopJudgment` (`action: "noop"`, `rationale`, `confidence`) in `intake/judge.ts:54`. Grooming: `NoopSchema` (`type: "noop"`, `source_memory_ids: z.array(id)`, `rationale`, `confidence`) in `grooming-output.ts:52`. |
+| **(b) Guards** | Grooming: referential (`source_memory_ids` in evidence), not-proposed-source. No secret/empty/duplicate/resurrection guards (no new content produced). |
+| **(c) `decideApplication`** | **Always `"skip"`** — `curator-apply-policy.ts:40`: `if (input.operation === "noop") return "skip"`. Both pipelines record the skip in the audit log and move on. |
+
+---
+
+## Why intake and grooming converge
+
+They converge at three layers, by design (rethink D13, rethink T8):
+
+1. **One prompt core.** `CORE` in `curator-prompt.ts:50` is shared verbatim — same role, same six-operation vocabulary, same curation principles, same D13 framing. Only the mode section (`INTAKE_MODE` / `GROOMING_MODE`) and evidence format differ.
+
+2. **One operation vocabulary.** `CuratorOperationType` in `curator-apply-policy.ts:22` is the canonical set. Intake's wire actions (`augment`, `supersede`) map to `update` via `INTAKE_OPERATION_OF` in `intake/apply.ts:100`. Both sides produce values from this same type.
+
+3. **One decision function.** `decideApplication` in `curator-apply-policy.ts:39` is the single apply rule. Both `applyIntakeJudgment` (`intake/apply.ts:163`) and `applyOperations` (`grooming-apply.ts:109`) call it. Same threshold (`curator.apply.confidence_threshold`), same rules: noop skips, archive/split always propose, protected targets always propose, everything else gates on confidence.
+
+The convergence means a change to the apply policy, the operation vocabulary, or the curation principles flows to both jobs in one edit — the test in `curator-apply-policy.test.ts:61` pins the full matrix (6 ops × 3 confidence bands × 2 requires_approval × 2 forceProposal = 72 cases) once, covering both consumers.

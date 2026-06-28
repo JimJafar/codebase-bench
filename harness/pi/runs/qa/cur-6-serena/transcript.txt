@@ -1,0 +1,178 @@
+Here is the complete trace of every layer where secret-looking content is redacted or rejected during a grooming run, from evidence gathering through the audit record.
+
+---
+
+## Layer 1: Evidence Gathering — Redaction Before the LLM Sees Anything
+
+**File:** `packages/core/src/grooming-evidence.ts`
+
+**Function:** `gatherMemoryEvidence` → `toItem` → `redact`
+
+When the worker (`runCuration` in `grooming-worker.ts`) calls `store.gatherMemoryEvidence(slice, caps)`, it delegates to `gatherMemoryEvidence` which maps each active/proposed memory through `toItem`. Inside `toItem`:
+
+```ts
+function toItem(rec, status, maxBodyChars, stats): MemoryEvidenceItem {
+  return {
+    title: redact(rec.title, stats),
+    body: truncate(redact(rec.body, stats), maxBodyChars, stats),
+    ...
+  }
+}
+```
+
+The `redact` helper calls `redactSecrets(value)` from `grooming-redaction.ts` and accumulates a `redactionCount` in the bundle stats. Tombstone titles are also redacted in `toTombstone`. The bundle's `redactionCount` field reports how many secret occurrences were scrubbed.
+
+**Why here?** The module header states the spec rationale explicitly:
+
+> *"Evidence gathered for a curation run is scrubbed of secret-looking material BEFORE prompt construction — the spec is emphatic that catching secrets at output-validation time is too late, since the value would already have been sent to the LLM."*
+
+---
+
+## Layer 2: Input-Hash Computation — Redaction of the Addendum
+
+**File:** `packages/core/src/grooming-worker.ts`
+
+**Function:** `computeInputHash`
+
+When computing the §10.2 idempotency hash, the admin prompt addendum is also redacted:
+
+```ts
+`addendum:${redactSecrets(addendum).redacted}`,
+```
+
+This prevents a secret-containing addendum from leaking into the persisted hash.
+
+---
+
+## Layer 3: Schema Validation — Structural Rejection (Per-Operation)
+
+**File:** `packages/core/src/grooming-output.ts`
+
+**Function:** `parseGroomingOutput`
+
+The LLM response is parsed and each operation is validated against `GroomingOperationSchema` (a Zod discriminated union of strict schemas). Operations with unexpected fields (e.g. a forged `curator_note`) are rejected. The rejection reason is sanitized through `summarizeIssues`, which strips model-controlled text:
+
+```ts
+function summarizeIssues(error: z.ZodError): string {
+  return error.issues
+    .slice(0, 3)
+    .map((issue) => {
+      const path = issue.path.join(".");
+      const detail = issue.code === "unrecognized_keys" ? "unexpected field" : issue.code;
+      return path ? `${path}: ${detail}` : issue.code;
+    })
+    .join("; ");
+}
+```
+
+The comment explains: *"never Zod's message text, `keys`, or received value. The model controls its own JSON keys and values, and `unrecognized_keys` messages echo the offending key verbatim, so passing the raw message through would route untrusted (possibly secret-looking) text straight into the persisted audit row."*
+
+Schema-rejected operations are recorded in `grooming-worker.ts` with `proposed_payload: {}` — no content persisted.
+
+---
+
+## Layer 4: Context-Dependent Validation — Hard Rejection of Secret-Carrying Ops
+
+**File:** `packages/core/src/grooming-validate.ts`
+
+**Function:** `validateOperations` → `validateOne` → `memoryHasSecret` / `patchHasSecret` → `textHasSecret`
+
+After schema validation passes, `validateOperations` runs the context-dependent gates. Gate #4 is the secret guard:
+
+```ts
+// 4. Secret — never write secret-looking content.
+const newMemories = newMemoriesOf(op);
+if (newMemories.some(memoryHasSecret) || (op.type === "update" && patchHasSecret(op.patch))) {
+  return reject("contains secret-looking material");
+}
+```
+
+The detection functions:
+
+```ts
+function memoryHasSecret(m: GroomingMemoryInput): boolean {
+  return textHasSecret([m.title, m.body, ...(m.tags ?? []), ...(m.applies_to ?? [])]);
+}
+
+function textHasSecret(fields: string[]): boolean {
+  return fields.some((field) => redactSecrets(field).count > 0);
+}
+```
+
+This calls `redactSecrets` from `grooming-redaction.ts` and checks if `count > 0`. If any secret-looking pattern is found, the operation is **hard-rejected** with the value-free reason `"contains secret-looking material"`.
+
+---
+
+## Layer 5: Apply Layer — Redaction of Rationale Before Audit Persistence
+
+**File:** `packages/core/src/grooming-apply.ts`
+
+**Functions:** `record`, `provenance`, `proposeOp` (archive branch)
+
+The `record` function — the single path that writes audit rows — always redacts the rationale:
+
+```ts
+function record(deps, op, status, rationale, targets, proposedPayload): void {
+  deps.store.recordCurationOperation({
+    run_id: deps.runId,
+    operation_type: op.type,
+    status,
+    confidence: op.confidence,
+    rationale: redactSecrets(rationale).redacted,  // ← always redacted
+    proposed_payload: proposedPayload,
+    source_memory_ids: sourceMemoryIds(op),
+    target_memory_ids: targets,
+  });
+}
+```
+
+For **rejected** operations, the apply loop passes an empty payload:
+
+```ts
+if (outcome.decision === "reject") {
+  // A rejected op may have been rejected FOR its content (e.g. secrets), so
+  // its payload is not persisted — only the value-free reason.
+  record(deps, operation, "skipped", outcome.reason, [], {});
+  summary.skipped++;
+  continue;
+}
+```
+
+For **proposed** operations, the `provenance` helper redacts the rationale embedded in `curator_note`:
+
+```ts
+function provenance(action: ProposedAction, rationale: string): Provenance {
+  return { proposed_action: action, rationale: redactSecrets(rationale).redacted };
+}
+```
+
+For **archive proposals** (which ride the flag-review queue), the flag reason is also redacted:
+
+```ts
+c.store.flagMemory(id, `curator proposes archive: ${redactSecrets(op.rationale).redacted}`, c.actorId);
+```
+
+---
+
+## Layer 6: Audit Record Storage
+
+**File:** `packages/core/src/store/sidecar/curation-store.ts`
+
+**Function:** `recordCurationOperation`
+
+The `CurationOperation` record (type from `store/curation-types.ts`) persists `rationale` and `proposed_payload` as-is — but by this point:
+- The rationale has been redacted by `record()` in `grooming-apply.ts`
+- For rejected ops, `proposed_payload` is `{}` (empty), so no secret content is stored
+- For accepted ops, `proposed_payload` contains the operation content which already passed the §10.5 secret guard
+
+---
+
+## Why Redaction at Gather Time AND Hard Rejection at Validation?
+
+These are complementary defences against different attack surfaces:
+
+**Gather-time redaction** (`redact` in `grooming-evidence.ts`) prevents the LLM from **ever seeing** the real secret values. Without this, the model could echo them back verbatim in a `noop` rationale, or worse — use them to construct a `create` or `update` operation that writes the secret into a new memory. The module header is explicit: *"catching secrets at output-validation time is too late, since the value would already have been sent to the LLM."*
+
+**Validation-time hard rejection** (`textHasSecret` in `grooming-validate.ts`) catches secrets that the model **generated de novo** — hallucinated API keys, fabricated tokens, or content that looks like secrets but was never in the evidence. The gather-time redaction only protects against secrets present in the input; the validation guard protects against secrets the model invents or synthesizes. The validation gate is a hard reject — the operation is never written, and its payload is never persisted (empty `{}` in the audit row).
+
+Together they form a defence-in-depth chain: the LLM never sees secrets (gather), and even if it fabricates one, it's caught before being written (validate), and even if it sneaks past somehow, the rationale is redacted before audit persistence (apply/record).

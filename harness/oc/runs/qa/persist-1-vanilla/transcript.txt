@@ -1,0 +1,59 @@
+Let me verify the key files to confirm the exact functions and line numbers.
+Now let me also confirm the other two sidecar stores share the same pattern:
+Here are the three physical persistence mechanisms and the lowest-level write primitive for each:
+
+---
+
+### 1. Git-backed Markdown Vault
+
+Stores all durable knowledge — memories, handoffs, inbox items, the primer, curator addenda — as `.md` files under `<data-dir>/vault/`, committed to a local git repo after every mutation.
+
+**Write primitive:** `writeText()` in `packages/core/src/store/corpus/vault.ts:95`
+
+```typescript
+function writeText(relPath: string, content: string): void {
+  const abs = within(relPath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, "utf8");  // line 98
+}
+```
+
+Every knowledge write flows through `vault.writeDocument()` → `vault.writeText()` → `fs.writeFileSync()`.
+
+---
+
+### 2. JSON Sidecar Files
+
+Stores non-knowledge operational state outside the git-tracked vault: `settings.json` (admin settings + AES-256-GCM encrypted secrets), `curation-runs.json`, and `intake-runs.json`. Three separate modules, same pattern:
+
+| Store | Write function | File | Line |
+|---|---|---|---|
+| Settings | `writeAll()` | `packages/core/src/store/sidecar/settings-store.ts` | 46 |
+| Curation | `writeAll()` | `packages/core/src/store/sidecar/curation-store.ts` | 88 |
+| Intake | `writeAll()` | `packages/core/src/store/sidecar/intake-store.ts` | 91 |
+
+Each calls `fs.writeFileSync()` directly. Settings uses `mode: 0o600` (owner-only) because it holds encrypted secret ciphertext.
+
+---
+
+### 3. Persistent Embedding Cache
+
+Stores per-file chunk vector embeddings as individual JSON files under `<data-dir>/embeddings-cache/<modelId>/`, deliberately outside the vault so they're never git-committed or pushed.
+
+**Write primitive:** `put()` in `packages/core/src/store/index/embedding-cache.ts:107`
+
+```typescript
+put(relPath, contentHash, entries) {
+  const record: CacheRecord = { version: 1, modelId, path: relPath, contentHash, entries };
+  try {
+    fs.mkdirSync(modelDir, { recursive: true });
+    fs.writeFileSync(recordPath(relPath), JSON.stringify(record), "utf8");  // line 113
+  } catch {
+    /* fail-soft: an unwritable cache only costs a future re-embed */
+  }
+}
+```
+
+---
+
+All three ultimately delegate to Node's `fs.writeFileSync()`. There are no SQL databases, key-value stores, or cloud storage services — just plain files on disk, with the vault layer adding git commits on top.
