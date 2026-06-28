@@ -1,0 +1,7 @@
+{"t":1782661501192,"tool":"grep","pattern":"searchReferences"}
+{"t":1782661504632,"tool":"read_file","path":"packages/core/src/store/corpus-index.ts"}
+{"t":1782661512411,"tool":"read_file","path":"packages/core/src/store/index/index.ts"}
+{"t":1782661516162,"tool":"read_file","path":"packages/core/src/store/index/reference-chunker.ts"}
+{"t":1782661516162,"tool":"read_file","path":"packages/core/src/store/index/hybrid-index.ts"}
+{"t":1782661516162,"tool":"read_file","path":"packages/core/src/store/index/embedding-cache.ts"}
+{"t":1782661524833,"tool":"read_file","path":"packages/core/src/store/librarian-store.ts"}

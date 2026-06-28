@@ -1,0 +1,29 @@
+The rename is complete. Here's a summary of the changes made:
+
+**Renamed the function definition:**
+- `packages/core/src/grooming-redaction.ts`: `redactSecrets` → `redactSecrets2`
+
+**Updated the re-export:**
+- `packages/core/src/index.ts`: exports `redactSecrets2` instead of `redactSecrets`
+
+**Updated all imports from `grooming-redaction.js`:**
+- `packages/core/src/intake/apply.ts`
+- `packages/core/src/intake/decision-log.ts`
+- `packages/core/src/grooming-worker.ts`
+- `packages/core/src/transcript-sweep.ts`
+- `packages/core/src/grooming-fingerprint.ts`
+- `packages/core/src/grooming-validate.ts`
+- `packages/core/src/grooming-evidence.ts`
+- `packages/core/src/grooming-chat.ts`
+- `packages/core/src/curator-prompt.ts`
+- `packages/core/src/grooming-apply.ts`
+
+**Updated the import from `@librarian/core`:**
+- `packages/mcp-server/src/http/transcript-intake.ts`
+- `packages/core/tests/grooming-redaction.test.ts`
+
+**Updated all function call usages** in the above files.
+
+**Left unchanged (correctly):**
+- `packages/installer-cli/src/server/redact.ts` and all its consumers - this is a completely different, unrelated `redactSecrets` function
+- Comments and documentation that reference the function conceptually

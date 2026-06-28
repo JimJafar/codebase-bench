@@ -1,0 +1,43 @@
+Based on my investigation of the codebase, here is the complete enumeration:
+
+## MCP Tools in Registration Order
+
+The tools are registered in `packages/mcp-server/src/mcp/tools/index.ts` (lines 14–22) in this exact order:
+
+| # | Tool Name | Source File |
+|---|-----------|-------------|
+| 1 | `recall` | `recall.ts` |
+| 2 | `remember` | `remember.ts` |
+| 3 | `flag_memory` | `flag-memory.ts` |
+| 4 | `store_handoff` | `store-handoff.ts` |
+| 5 | `list_handoffs` | `list-handoffs.ts` |
+| 6 | `claim_handoff` | `claim-handoff.ts` |
+| 7 | `search_references` | `search-references.ts` |
+
+---
+
+## LibrarianStore Method Each Tool's Handler Calls
+
+| Tool | Core `LibrarianStore` Method(s) Called | Source Line |
+|------|----------------------------------------|-------------|
+| `recall` | `store.recall(scoped)` | `recall.ts:32` |
+| `remember` | `store.submitToInbox(text, hints)` (when intake enabled, `remember.ts:50`) **or** `store.createMemory(scoped, {})` (legacy path, `remember.ts:62`) | `remember.ts:50,62` |
+| `flag_memory` | `store.flagMemory(id, reason, agentId)` | `flag-memory.ts:42` |
+| `store_handoff` | `store.handoffs.store(parsed.data, context)` | `store-handoff.ts:40` |
+| `list_handoffs` | `store.handoffs.list(parsed.data, {})` | `list-handoffs.ts:34` |
+| `claim_handoff` | `store.handoffs.claim(parsed.data)` | `claim-handoff.ts:42` |
+| `search_references` | `store.searchReferences(query, limit)` | `search-references.ts:30` |
+
+---
+
+## Tools That Validate Input with a Core Zod Schema First
+
+**Three tools** validate their input against a Zod schema from `@librarian/core/schemas/handoff.ts` before calling the store:
+
+| Tool | Core Zod Schema | Validation Call |
+|------|-----------------|-----------------|
+| `store_handoff` | `StoreHandoffInputSchema` | `StoreHandoffInputSchema.safeParse(args)` at `store-handoff.ts:35` |
+| `list_handoffs` | `ListHandoffsInputSchema` | `ListHandoffsInputSchema.safeParse(args)` at `list-handoffs.ts:28` |
+| `claim_handoff` | `ClaimHandoffInputSchema` | `ClaimHandoffInputSchema.safeParse(args)` at `claim-handoff.ts:35` |
+
+The remaining four tools (`recall`, `remember`, `flag_memory`, `search_references`) do **not** use a core Zod schema for input validation — they perform manual type checks or rely on the JSON Schema `inputSchema` for wire-format documentation only (as noted in the comment at `schemas.ts:5–7`).

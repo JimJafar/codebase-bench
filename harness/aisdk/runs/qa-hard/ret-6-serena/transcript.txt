@@ -1,0 +1,79 @@
+I have identified all the components. Here is the complete answer:
+
+---
+
+## The Single Tokenizer Function
+
+**`tokenize`** in `packages/core/src/store/memory-tokenize.ts`
+
+```typescript
+export function tokenize(text: string): string[] {
+  return normalizeString(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9_./-]+/g, " ")
+    .split(/\s+/)
+    .filter((term) => term.length > 2)
+    .filter((term) => !STOPWORDS.includes(term));
+}
+```
+
+The file header explicitly states its purpose: *"Shared by search + duplicate-detection so both score identically."*
+
+---
+
+## Normalisation Rules Applied
+
+| Rule | Implementation | Details |
+|------|---------------|---------|
+| **String normalisation** | `normalizeString(text)` | Converts to string and trims whitespace (from `packages/core/src/constants.ts`) |
+| **Case folding** | `.toLowerCase()` | All lowercase |
+| **Alphabet** | `.replace(/[^a-z0-9_./-]+/g, " ")` | Keeps `a-z`, `0-9`, `_`, `.`, `/`, `-` — replaces everything else with space |
+| **Length floor** | `.filter((term) => term.length > 2)` | Drops tokens ≤ 2 characters |
+| **Stopwords** | `.filter((term) => !STOPWORDS.includes(term))` | Filters: `["the", "and", "for", "with", "that", "this", "from", "into", "agent", "memory"]` |
+
+---
+
+## Underlying String Normaliser
+
+**`normalizeString`** in `packages/core/src/constants.ts` (line 33):
+
+```typescript
+export function normalizeString(value: unknown, fallback = ""): string {
+  if (value == null) return fallback;
+  return String(value).trim();
+}
+```
+
+It handles `null`/`undefined` defensively and trims whitespace.
+
+---
+
+## Call Sites That Depend on It
+
+### 1. **Keyword Search** — `packages/core/src/store/index/keyword-index.ts`
+- **Line 38**: `const tokens = tokenize(doc.text);` — builds the inverted index at corpus time
+- **Line 59**: `for (const term of new Set(tokenize(query)))` — tokenises the search query for BM25 scoring
+
+### 2. **Vector Embedding** — `packages/core/src/store/index/hybrid-index.ts`
+- **Line 43**: `for (const term of tokenize(text))` — inside `createHashEmbedder()`, hashes each token into a bag-of-buckets vector (FNV-1a)
+- **Line 98**: `tokensById.set(doc.id, tokenize(doc.text));` — stores token sequences for phrase matching
+- **Line 117**: `const queryTokens = tokenize(query);` — tokenises query for exact-phrase signal
+
+### 3. **Duplicate Detection** — `packages/core/src/store/markdown/markdown-memory-store.ts`
+- **Line 433**: `tokenize(\`${candidate.title} ${candidate.body} ${candidate.tags.join(" ")}\`)` — in `detectRelated()`
+- **Line 442**: `tokenize(\`${memory.title} ${memory.body} ${memory.tags.join(" ")}\`)` — compares against existing memories
+- **Line 454**: `tokenize(\`${memory.title} ${memory.body} ${memory.tags.join(" ")}\`)` — in `getRelated()`
+- **Line 463**: `tokenize(\`${other.title} ${other.body} ${other.tags.join(" ")}\`)` — computes overlap ratio
+
+### 4. **Reference-Section Extraction** — `packages/core/src/store/index/reference-section.ts`
+- **Line 46**: `tokenize(query).map(normalizeToken)` — tokenises the query for section matching
+- **Line 52**: `tokenize(section).map(normalizeToken)` — tokenises each markdown section to find the best match
+
+### 5. **Markdown Store Search** — `packages/core/src/store/markdown/markdown-memory-store.ts`
+- **Line 409**: `const terms = tokenize(cleaned);` — in `searchMemories()` for lexical relevance scoring
+
+---
+
+## Summary
+
+The single function `tokenize` in `packages/core/src/store/memory-tokenize.ts` guarantees identical tokenisation across all four features (keyword search, vector embedding via hash embedder, duplicate detection, and reference-section extraction). It normalises input via `normalizeString` from `packages/core/src/constants.ts`, then applies lowercase conversion, alphabet restriction to `[a-z0-9_./-]`, a length floor of 3 characters, and a 10-word stopword list.

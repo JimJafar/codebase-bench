@@ -1,0 +1,10 @@
+{"t":1782665041568,"tool":"list_dir","path":"."}
+{"t":1782665041574,"tool":"grep","pattern":"groom"}
+{"t":1782665041574,"tool":"grep","pattern":"redact"}
+{"t":1782665064937,"tool":"read_file","path":"packages/core/src/grooming-redaction.ts"}
+{"t":1782665064937,"tool":"read_file","path":"packages/core/src/grooming-evidence.ts"}
+{"t":1782665064937,"tool":"read_file","path":"packages/core/src/grooming-validate.ts"}
+{"t":1782665078486,"tool":"read_file","path":"packages/core/src/grooming-worker.ts"}
+{"t":1782665078486,"tool":"read_file","path":"packages/core/src/grooming-apply.ts"}
+{"t":1782665092972,"tool":"read_file","path":"packages/core/src/grooming-fingerprint.ts"}
+{"t":1782665092972,"tool":"read_file","path":"packages/core/src/curator-prompt.ts"}

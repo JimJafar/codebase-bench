@@ -1,0 +1,68 @@
+Now I have the full picture. Let me trace the complete flow:
+
+## Where Caller Identity is Canonicalised at the MCP Boundary
+
+The canonicalisation happens in **`scopeAgentArgs`** in `packages/mcp-server/src/mcp/visibility.ts` (lines 22–44). Every MCP tool handler (e.g., `remember`, `recall`, `flag_memory`, `store_handoff`) calls this function at the top of its handler to scope the incoming request arguments.
+
+For example, in `packages/mcp-server/src/mcp/tools/remember.ts` line 31:
+```ts
+const scoped = scopeAgentArgs(args, context);
+```
+
+## The Single Resolver It Calls
+
+`scopeAgentArgs` calls exactly one resolver: **`resolveCaller`** from `@librarian/core`, defined in `packages/core/src/caller-identity.ts` (line 197).
+
+The call site in `packages/mcp-server/src/mcp/visibility.ts` lines 36–41:
+```ts
+const resolved = resolveCaller({
+  role: "agent",
+  rawAgentId: typeof args.agent_id === "string" ? args.agent_id : undefined,
+  authenticatedAgentId: context.agentId,
+  allowMissingDuringMigration: true,
+});
+scoped.agent_id = resolved.actor_id;
+```
+
+## Every Internal Guard `resolveCaller` Applies Before Returning `actor_id`
+
+Reading through `resolveCaller` in `packages/core/src/caller-identity.ts` (lines 197–246), the function applies these guards in order:
+
+### 1. **Missing Identity Guard** (lines 205–210)
+Uses `firstSupplied()` (line 175) to pick the highest-trust identity from: `injectedAgentId` → `rawAgentId` → `authenticatedAgentId`. If none is found:
+- With `allowMissingDuringMigration: true` → returns the legacy sentinel `DEFAULT_AGENT_ID` (`"unknown-agent"`)
+- Otherwise → throws `"caller identity is required"`
+
+### 2. **Normalisation Guard** via `normaliseCallerId()` (line 212, function at lines 84–105)
+- Rejects raw input > 1024 chars (line 87–89)
+- Applies NFKD Unicode normalization, strips combining marks, trims, lowercases
+- Converts all non-alphanumeric characters to hyphens, collapses repeated hyphens, strips leading/trailing hyphens
+- Rejects if result is empty (line 100)
+- Rejects if result > 64 chars (line 101–103)
+
+### 3. **Alias Resolution Guard** via `applyAlias()` (line 212, function at lines 134–149)
+- Looks up the normalised id in the alias map
+- Rejects alias chains (target is itself an alias key) — throws `"alias chain not allowed"`
+- Rejects alias loops (a→b, b→a) — same error
+- Self-aliases are harmless no-ops
+
+### 4. **Token Binding Guard** (lines 217–224)
+If `authenticatedAgentId` is present (a token mapped to a specific agent), the resolved `actorId` must equal the canonical form of the token-bound id. Otherwise throws:
+```
+caller id "${actorId}" does not match token-bound id "${boundId}" (possible impersonation)
+```
+
+### 5. **Token Allowlist Guard** (lines 227–232)
+If `allowedAgentIds` is provided and non-empty, the resolved `actorId` must be in the allowlist (after canonicalising each allowlist entry). Otherwise throws:
+```
+caller id "${actorId}" is not in the token allowlist
+```
+
+### 6. **Reserved Namespace Guard** via `assertRoleMayUseId()` (line 234, function at lines 152–168)
+- `system-*` ids → only allowed when `role === "system"`
+- `dashboard-*` ids → only allowed when `role === "admin"`
+- `cli` id → not allowed when `role === "agent"`
+
+---
+
+**Summary**: At the MCP boundary, `scopeAgentArgs` (`packages/mcp-server/src/mcp/visibility.ts`) calls the single resolver `resolveCaller` (`packages/core/src/caller-identity.ts`), which applies **six internal guards** before returning `actor_id`: (1) missing identity check, (2) normalisation with length/empty validation, (3) alias resolution with chain/loop rejection, (4) token binding mismatch detection, (5) token allowlist enforcement, and (6) reserved namespace role gating.

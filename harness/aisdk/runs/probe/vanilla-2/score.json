@@ -1,0 +1,144 @@
+{
+  "symbol": "redactSecrets",
+  "old": "redactSecrets",
+  "new": "redactSecrets2",
+  "outcome": "green",
+  "recall": 1,
+  "precision": 0.9787234042553191,
+  "tp": 25,
+  "fp": 0,
+  "fn": 21,
+  "buildExit": 0,
+  "typecheckExit": 0,
+  "tamper": {
+    "tampered": false,
+    "files": []
+  },
+  "reformatted": {
+    "detected": true,
+    "files": [
+      "packages/core/src/grooming-fingerprint.ts",
+      "packages/core/tests/grooming-redaction.test.ts"
+    ]
+  },
+  "editedSites": 25,
+  "groundTruthEditSites": 46,
+  "changedFiles": [
+    "packages/core/src/curator-prompt.ts",
+    "packages/core/src/grooming-apply.ts",
+    "packages/core/src/grooming-chat.ts",
+    "packages/core/src/grooming-evidence.ts",
+    "packages/core/src/grooming-fingerprint.ts",
+    "packages/core/src/grooming-redaction.ts",
+    "packages/core/src/grooming-validate.ts",
+    "packages/core/src/grooming-worker.ts",
+    "packages/core/src/index.ts",
+    "packages/core/src/intake/apply.ts",
+    "packages/core/src/intake/decision-log.ts",
+    "packages/core/src/transcript-sweep.ts",
+    "packages/core/tests/grooming-redaction.test.ts",
+    "packages/mcp-server/src/http/transcript-intake.ts"
+  ],
+  "fpSites": [],
+  "fnSites": [
+    "packages/core/src/grooming-fingerprint.ts:15:10",
+    "packages/core/src/grooming-fingerprint.ts:62:29",
+    "packages/core/src/grooming-fingerprint.ts:62:60",
+    "packages/core/src/grooming-fingerprint.ts:67:26",
+    "packages/core/tests/grooming-redaction.test.ts:100:14",
+    "packages/core/tests/grooming-redaction.test.ts:105:19",
+    "packages/core/tests/grooming-redaction.test.ts:107:20",
+    "packages/core/tests/grooming-redaction.test.ts:116:33",
+    "packages/core/tests/grooming-redaction.test.ts:123:23",
+    "packages/core/tests/grooming-redaction.test.ts:13:10",
+    "packages/core/tests/grooming-redaction.test.ts:20:33",
+    "packages/core/tests/grooming-redaction.test.ts:27:33",
+    "packages/core/tests/grooming-redaction.test.ts:44:35",
+    "packages/core/tests/grooming-redaction.test.ts:52:26",
+    "packages/core/tests/grooming-redaction.test.ts:58:26",
+    "packages/core/tests/grooming-redaction.test.ts:64:26",
+    "packages/core/tests/grooming-redaction.test.ts:71:33",
+    "packages/core/tests/grooming-redaction.test.ts:76:12",
+    "packages/core/tests/grooming-redaction.test.ts:81:33",
+    "packages/core/tests/grooming-redaction.test.ts:87:26",
+    "packages/core/tests/grooming-redaction.test.ts:92:16"
+  ],
+  "recallStrict": 0.5434782608695652,
+  "precisionStrict": 1,
+  "newTokenPreexisted": 0,
+  "tpOcc": 46,
+  "introducedTotal": 47,
+  "groundTruthTotal": 46,
+  "occByFile": {
+    "packages/core/src/curator-prompt.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    },
+    "packages/core/src/grooming-apply.ts": {
+      "gt": 4,
+      "introduced": 4,
+      "tp": 4
+    },
+    "packages/core/src/grooming-chat.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    },
+    "packages/core/src/grooming-evidence.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    },
+    "packages/core/src/grooming-fingerprint.ts": {
+      "gt": 4,
+      "introduced": 4,
+      "tp": 4
+    },
+    "packages/core/src/grooming-redaction.ts": {
+      "gt": 1,
+      "introduced": 1,
+      "tp": 1
+    },
+    "packages/core/src/grooming-validate.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    },
+    "packages/core/src/grooming-worker.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    },
+    "packages/core/src/index.ts": {
+      "gt": 1,
+      "introduced": 1,
+      "tp": 1
+    },
+    "packages/core/src/intake/apply.ts": {
+      "gt": 3,
+      "introduced": 3,
+      "tp": 3
+    },
+    "packages/core/src/intake/decision-log.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    },
+    "packages/core/src/transcript-sweep.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    },
+    "packages/core/tests/grooming-redaction.test.ts": {
+      "gt": 17,
+      "introduced": 18,
+      "tp": 17
+    },
+    "packages/mcp-server/src/http/transcript-intake.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    }
+  }
+}

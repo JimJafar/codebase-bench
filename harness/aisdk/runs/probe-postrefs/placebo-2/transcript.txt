@@ -1,0 +1,21 @@
+The rename is complete. All code references to the `redactSecrets` function defined in `packages/core/src/grooming-redaction.ts` have been renamed to `redactSecrets2`. 
+
+The remaining occurrences of `redactSecrets` (without the `2` suffix) are:
+
+1. **Comments/documentation** (not code references that affect compilation):
+   - `docs/specs/2026-06-16-harness-auto-capture.md:44` - documentation
+   - `packages/core/src/transcript-sweep.ts:243` - comment
+   - `packages/core/src/grooming-chat.ts:24` - comment
+   - `packages/core/src/grooming-fingerprint.ts:58` - comment
+   - `packages/mcp-server/src/http/transcript-intake.ts:17` - comment
+   - `packages/installer-cli/tests/server-up.test.ts:331` - comment
+   - `packages/core/tests/curator-prompt.test.ts:215, 218` - comments
+
+2. **The OTHER `redactSecrets` function** in `packages/installer-cli/src/server/redact.ts` and its references (which should NOT be renamed per the requirements):
+   - `packages/installer-cli/src/server/admin.ts`
+   - `packages/installer-cli/src/server/autoupdate.ts`
+   - `packages/installer-cli/src/server/redact.ts` (definition)
+   - `packages/installer-cli/src/server/up.ts`
+   - `packages/installer-cli/src/server/update.ts`
+
+The rename is complete and precise - only the function defined in `packages/core/src/grooming-redaction.ts` and all its true references have been renamed to `redactSecrets2`.

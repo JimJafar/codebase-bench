@@ -1,0 +1,15 @@
+{"t":1782663856913,"tool":"grep","pattern":"LibrarianStore"}
+{"t":1782663857219,"tool":"serena_find_symbol","args":{"name_path_pattern":"LibrarianStore","max_matches":10}}
+{"t":1782663864496,"tool":"read_file","path":"packages/core/src/store/librarian-store.ts"}
+{"t":1782663878981,"tool":"serena_find_symbol","args":{"name_path_pattern":"createVault"}}
+{"t":1782663878983,"tool":"serena_find_symbol","args":{"name_path_pattern":"createSyncGitOps"}}
+{"t":1782663878984,"tool":"serena_find_symbol","args":{"name_path_pattern":"createJsonSettingsStore"}}
+{"t":1782663881761,"tool":"read_file","path":"packages/core/src/store/corpus/vault.ts"}
+{"t":1782663881762,"tool":"read_file","path":"packages/core/src/store/git/sync-git-ops.ts"}
+{"t":1782663881762,"tool":"read_file","path":"packages/core/src/store/sidecar/settings-store.ts"}
+{"t":1782663892105,"tool":"read_file","path":"packages/core/src/store/sidecar/index.ts"}
+{"t":1782663894616,"tool":"read_file","path":"packages/core/src/store/sidecar/intake-store.ts"}
+{"t":1782663894616,"tool":"read_file","path":"packages/core/src/store/sidecar/curation-store.ts"}
+{"t":1782663904090,"tool":"serena_find_symbol","args":{"name_path_pattern":"createEmbeddingCache"}}
+{"t":1782663905350,"tool":"read_file","path":"packages/core/src/store/index/embedding-cache.ts"}
+{"t":1782663924860,"tool":"read_file","path":"packages/core/src/store/corpus/vault.ts"}

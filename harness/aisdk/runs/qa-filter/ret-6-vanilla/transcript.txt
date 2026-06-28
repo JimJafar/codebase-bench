@@ -1,0 +1,73 @@
+Now I have all the information needed. Let me provide a comprehensive answer.
+
+---
+
+## Answer
+
+### The Single Tokenizer Function
+
+The shared tokenizer is **`tokenize`** in `packages/core/src/store/memory-tokenize.ts`:
+
+```typescript
+export function tokenize(text: string): string[] {
+  return normalizeString(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9_./-]+/g, " ")
+    .split(/\s+/)
+    .filter((term) => term.length > 2)
+    .filter((term) => !STOPWORDS.includes(term));
+}
+```
+
+### Normalisation Rules Applied
+
+| Rule | Implementation | Details |
+|------|---------------|---------|
+| **Alphabet** | `.replace(/[^a-z0-9_./-]+/g, " ")` | Keeps only `a-z`, `0-9`, `_`, `.`, `/`, `-`. All other characters become space separators. This preserves path-like tokens (e.g., `src/store/memory-tokenize.ts`). |
+| **Length floor** | `.filter((term) => term.length > 2)` | Drops tokens of 2 or fewer characters. |
+| **Stopwords** | `.filter((term) => !STOPWORDS.includes(term))` | Filters: `["the", "and", "for", "with", "that", "this", "from", "into", "agent", "memory"]` (defined at line 7). |
+
+### Underlying String Normaliser
+
+The tokenizer delegates to **`normalizeString`** from `packages/core/src/constants.ts` (line 33–36):
+
+```typescript
+export function normalizeString(value: unknown, fallback = ""): string {
+  if (value == null) return fallback;
+  return String(value).trim();
+}
+```
+
+This converts the input to a string and trims whitespace, with a `null`/`undefined` guard.
+
+### Call Sites That Depend on It
+
+**1. Keyword Search** — `packages/core/src/store/index/keyword-index.ts`
+- Line 12: `import { tokenize } from "../memory-tokenize.js";`
+- Line 38: `const tokens = tokenize(doc.text);` — indexing documents into the BM25 inverted index
+- Line 59: `for (const term of new Set(tokenize(query)))` — tokenizing search queries
+
+**2. Vector Embedding (Hash Embedder)** — `packages/core/src/store/index/hybrid-index.ts`
+- Line 10: `import { tokenize } from "../memory-tokenize.js";`
+- Line 43: `for (const term of tokenize(text))` — the `createHashEmbedder` hashes each token into FNV-1a buckets for the bag-of-buckets vector representation
+
+**3. Hybrid Index Phrase Matching** — `packages/core/src/store/index/hybrid-index.ts`
+- Line 98: `tokensById.set(doc.id, tokenize(doc.text));` — stores token sequences per doc for exact-phrase signal
+- Line 117: `const queryTokens = tokenize(query);` — tokenizes query for contiguous phrase matching
+
+**4. Reference-Section Extraction** — `packages/core/src/store/index/reference-section.ts`
+- Line 16: `import { tokenize } from "../memory-tokenize.js";`
+- Line 46: `const queryTokens = new Set(tokenize(query).map(normalizeToken).filter(Boolean));` — tokenizes the query
+- Line 52: `const present = new Set(tokenize(section).map(normalizeToken));` — tokenizes each markdown section to find the best-matching section
+
+**5. Duplicate Detection** — `packages/core/src/store/markdown/markdown-memory-store.ts`
+- Line 27: `import { tokenize } from "../memory-tokenize.js";`
+- Line 409: `const terms = tokenize(cleaned);` — in `searchMemories()` for keyword relevance scoring
+- Line 433: `tokenize(\`${candidate.title} ${candidate.body} ${candidate.tags.join(" ")}\`)` — in `detectRelated()` for duplicate detection
+- Line 442: `tokenize(\`${memory.title} ${memory.body} ${memory.tags.join(" ")}\`)` — comparing against existing memories
+- Line 454: `tokenize(\`${memory.title} ${memory.body} ${memory.tags.join(" ")}\`)` — in `getRelated()` for related-memory lookup
+- Line 463: `tokenize(\`${other.title} ${other.body} ${other.tags.join(" ")}\`)` — comparing against other memories
+
+---
+
+**Note:** The `packages/intake-eval/src/run.ts` file has its own local `tokenize` function (line 73–75) that is **not** the shared one — it uses a simpler regex `[a-z0-9]+` without the path-character alphabet, length floor, or stopwords. This is an eval/test harness tokenizer, not part of the production pipeline.

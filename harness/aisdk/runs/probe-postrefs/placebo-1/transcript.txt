@@ -1,0 +1,23 @@
+The rename is complete. Here's a summary of what was changed:
+
+**Renamed symbol:** `redactSecrets` → `redactSecrets2` in `packages/core/src/grooming-redaction.ts`
+
+**Files updated (imports, usages, and re-exports):**
+- `packages/core/src/grooming-redaction.ts` - function definition
+- `packages/core/src/index.ts` - re-export
+- `packages/core/src/grooming-fingerprint.ts` - import + 2 usages
+- `packages/core/src/grooming-validate.ts` - import + 1 usage
+- `packages/core/src/grooming-worker.ts` - import + 1 usage
+- `packages/core/src/transcript-sweep.ts` - import + 1 usage
+- `packages/core/src/curator-prompt.ts` - import + 1 usage
+- `packages/core/src/grooming-apply.ts` - import + 3 usages
+- `packages/core/src/grooming-chat.ts` - import + 1 usage
+- `packages/core/src/grooming-evidence.ts` - import + 1 usage
+- `packages/core/src/intake/apply.ts` - import + 2 usages
+- `packages/core/src/intake/decision-log.ts` - import + 1 usage
+- `packages/core/tests/grooming-redaction.test.ts` - import + describe + 16 usages
+- `packages/mcp-server/src/http/transcript-intake.ts` - import + 1 usage
+- `docs/specs/2026-06-16-harness-auto-capture.md` - documentation reference
+
+**NOT changed (unrelated `redactSecrets` in `packages/installer-cli/src/server/redact.ts`):**
+- All files in `packages/installer-cli/` that import from `./redact.js` remain unchanged

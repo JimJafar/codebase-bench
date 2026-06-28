@@ -1,0 +1,76 @@
+Now I have a complete picture. Let me provide a thorough answer tracing every durable-state change during memory archival.
+
+---
+
+## Durable-State Changes When Archiving a Memory via the Store
+
+### Call Order (Functions Executed)
+
+Starting from the store's public API, the call chain is:
+
+1. **`archiveMemory(id, agent_id)`** in `packages/core/src/store/markdown/markdown-memory-store.ts` (line 217)
+2. **`getMemory(id)`** in the same file (line 173) — reads the existing memory
+3. **`pathForId(id)`** (line 117) — resolves the memory's file path from the `idToPath` cache (or rescans `vault.listMarkdown("memories")` on miss)
+4. **`vault.tryReadText(rel)`** in `packages/core/src/store/corpus/vault.ts` (line 107-108) — reads the raw markdown file from disk
+5. **`parseMemoryDocument(raw)`** in `packages/core/src/store/markdown/memory-doc.ts` (line 73) — parses YAML frontmatter + body into a `Memory` object
+6. **`persist(memory, message)`** in `markdown-memory-store.ts` (line 182) — writes the mutated memory back
+7. **`serializeMemoryDocument(memory)`** in `memory-doc.ts` (line 50) — serializes the memory to markdown (YAML frontmatter + body)
+8. **`vault.writeText(rel, content)`** in `vault.ts` (line 95-98) — writes the file to disk via `fs.writeFileSync`
+9. **`commit(message)`** in `markdown-memory-store.ts` (line 94-97) — wraps the raw git committer and fires `onWrite`
+10. **`rawCommit(message)`** → **`git.commitAll(message)`** in `packages/core/src/store/git/sync-git-ops.ts` (line 130-134) — stages and commits via `git add -A` + `git commit -m <message>`
+11. **`deps.onWrite?.()`** — fires the write callback (index invalidation)
+
+### What Is Written to Disk
+
+**The markdown file** at `memories/<title-slug>-<shortid>.md` is overwritten in-place. The file format is YAML frontmatter followed by the memory body, produced by `serializeMemoryDocument()` in `memory-doc.ts`:
+
+```yaml
+---
+id: mem_<uuid>
+title: "Memory Title"
+agent_id: "codex"
+status: "archived"          # ← CHANGED from "active" or "proposed"
+confidence: "working"
+tags: []
+applies_to: []
+supersedes: []
+conflicts_with: []
+flags: []
+is_global: false
+requires_approval: false
+created_at: "2026-06-01T00:00:00.000Z"
+updated_at: "2026-07-01T00:00:00.000Z"  # ← CHANGED to current timestamp
+curator_note: null
+---
+<memory body content>
+```
+
+**The git commit** is recorded with the message `memory: archive <id>` (line 224 of `markdown-memory-store.ts`).
+
+### How the On-Disk File Changes
+
+Two fields in the YAML frontmatter change:
+
+| Field | Before | After |
+|-------|--------|-------|
+| `status` | `"active"` or `"proposed"` | `"archived"` |
+| `updated_at` | Previous timestamp | Current ISO timestamp (from `now()`) |
+
+All other fields (`id`, `title`, `body`, `agent_id`, `confidence`, `tags`, `applies_to`, `supersedes`, `conflicts_with`, `flags`, `is_global`, `requires_approval`, `created_at`, `curator_note`) remain **unchanged**.
+
+### Idempotency Behavior
+
+The function is idempotent (line 221): if `existing.status === MemoryStatus.Archived`, it returns the existing memory **without** calling `persist()`, meaning:
+- No file write occurs
+- No git commit is created
+- No `onWrite` callback fires
+
+### Side Effects (Index Invalidation)
+
+The `onWrite` callback (wired in `packages/core/src/store/librarian-store.ts` line 271-273) sets `cachedIndex = null`, which invalidates the disposable recall index. The next `recall()` call will rebuild the index from scratch, excluding the now-archived memory (since `buildCorpusIndex` filters on `status !== "archived"`).
+
+### Summary of Durable State Changes
+
+1. **File system**: One markdown file in `memories/` is overwritten with updated `status` and `updated_at` frontmatter fields.
+2. **Git repository**: One commit is created with message `memory: archive <id>`, containing the file change.
+3. **In-memory cache**: The `idToPath` map is not modified (the file path doesn't change), but the `cachedIndex` (recall index) is nulled out for lazy rebuild.

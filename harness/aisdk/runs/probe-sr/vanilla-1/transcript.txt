@@ -1,0 +1,21 @@
+The rename is complete. Here's a summary of all the changes made:
+
+1. **`packages/core/src/store/corpus-index.ts`** (line 161): Renamed the function definition from `searchReferences` to `searchReferences2`
+
+2. **`packages/core/src/index.ts`** (line 463): Updated the re-export from `searchReferences` to `searchReferences2`
+
+3. **`packages/core/src/store/librarian-store.ts`** (line 20): Updated the aliased import from `searchReferences as searchVaultReferences` to `searchReferences2 as searchVaultReferences` (keeping the local alias unchanged as instructed)
+
+4. **`packages/core/tests/store/reference-search.test.ts`**: 
+   - Updated import from `searchReferences` to `searchReferences2`
+   - Updated all 11 function call sites
+   - Updated the describe block name
+
+5. **`packages/core/tests/store/corpus-index.test.ts`**:
+   - Updated import from `searchReferences` to `searchReferences2`
+   - Updated all 2 function call sites
+   - Updated the test name
+
+The remaining occurrences of `searchReferences` in the grep results are:
+- `librarian-store.ts` lines 84, 88, 344, 350: These are the `LibrarianStore` interface method and its implementation — a different thing (class method), correctly left unchanged per instructions
+- `corpus-index.test.ts` line 4: A descriptive comment, not a code reference

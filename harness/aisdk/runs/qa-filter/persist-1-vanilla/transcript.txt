@@ -1,0 +1,80 @@
+Based on my investigation of the codebase, `LibrarianStore` writes to **three distinct physical persistence mechanisms**. Here they are with their lowest-level write primitives:
+
+---
+
+### 1. Markdown Files in the Git Vault
+
+**What it stores:** All durable knowledge — memories, handoffs, references, the primer, curator addenda, and inbox items. Lives at `<dataDir>/vault/`.
+
+**Lowest-level write function:** `writeText` in [`packages/core/src/store/corpus/vault.ts`](packages/core/src/store/corpus/vault.ts) (lines 95–99):
+
+```typescript
+function writeText(relPath: string, content: string): void {
+  const abs = within(relPath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, "utf8");
+}
+```
+
+This is the raw byte-write primitive — every vault mutation (memory creation, handoff writes, primer edits, addendum writes, inbox submissions, vault file explorer edits) ultimately flows through `vault.writeText()`, which calls `fs.writeFileSync()`.
+
+---
+
+### 2. Git Version Control
+
+**What it stores:** Commit history, object database, refs — the versioned audit trail for every vault change. Lives at `<dataDir>/vault/.git/`.
+
+**Lowest-level write function:** `commitAll` in [`packages/core/src/store/git/sync-git-ops.ts`](packages/core/src/store/git/sync-git-ops.ts) (lines 130–135):
+
+```typescript
+function commitAll(message: string): string | null {
+  git(["add", "-A"]);
+  if (!(tryGit(["status", "--porcelain"]) ?? "").trim()) return null;
+  git(["commit", "-m", message]);
+  return head();
+}
+```
+
+This shells out to the `git` binary via `execFileSync()` (line 89). Every vault write is immediately followed by a commit (the "commit-per-write" discipline), making changes durable and versioned.
+
+---
+
+### 3. JSON Sidecar Files
+
+**What it stores:** Configuration and operational bookkeeping that must NOT be in the git-pushed vault:
+- **Settings** (including encrypted LLM tokens) → `<dataDir>/settings.json`
+- **Curation runs** (grooming scheduler state) → `<dataDir>/curation-runs.json`
+- **Intake runs** (decision log) → `<dataDir>/intake-runs.json`
+
+**Lowest-level write functions:** Each sidecar store has its own `writeAll()`:
+
+| Store | File | Function (line) |
+|-------|------|-----------------|
+| Settings | [`packages/core/src/store/sidecar/settings-store.ts`](packages/core/src/store/sidecar/settings-store.ts) | `writeAll` (lines 46–55) |
+| Curation | [`packages/core/src/store/sidecar/curation-store.ts`](packages/core/src/store/sidecar/curation-store.ts) | `writeAll` (lines 88–91) |
+| Intake | [`packages/core/src/store/sidecar/intake-store.ts`](packages/core/src/store/sidecar/intake-store.ts) | `writeAll` (lines 91–94) |
+
+All three follow the same pattern — whole-file read-modify-write via `fs.writeFileSync()`:
+
+```typescript
+// settings-store.ts (representative)
+function writeAll(map: Record<string, SettingEntry>): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, `${JSON.stringify(map, null, 2)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
+}
+```
+
+---
+
+### Summary
+
+| Mechanism | Location | Write Primitive | File |
+|-----------|----------|-----------------|------|
+| **Markdown vault** | `<dataDir>/vault/` | `writeText` → `fs.writeFileSync()` | `corpus/vault.ts` |
+| **Git** | `<dataDir>/vault/.git/` | `commitAll` → `execFileSync("git")` | `git/sync-git-ops.ts` |
+| **JSON sidecars** | `<dataDir>/*.json` | `writeAll` → `fs.writeFileSync()` | `sidecar/settings-store.ts`, `sidecar/curation-store.ts`, `sidecar/intake-store.ts` |
+
+Note: The embedding cache (`packages/core/src/store/index/embedding-cache.ts`) is explicitly **derived state** — it is described in the code as "must never be git-committed/pushed with the vault" and is fail-soft (deletable at any time). It is not a primary persistence mechanism.

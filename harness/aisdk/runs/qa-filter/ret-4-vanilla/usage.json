@@ -1,0 +1,13 @@
+{
+  "inputTokens": 27571,
+  "inputTokenDetails": {
+    "noCacheTokens": 5589,
+    "cacheReadTokens": 21982
+  },
+  "outputTokens": 2073,
+  "outputTokenDetails": {
+    "textTokens": 2073,
+    "reasoningTokens": 0
+  },
+  "totalTokens": 29644
+}

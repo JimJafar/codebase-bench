@@ -1,0 +1,9 @@
+{"t":1782663469562,"tool":"list_dir","path":"."}
+{"t":1782663469566,"tool":"grep","pattern":"z\\.object.*memory|memorySchema|MemorySchema"}
+{"t":1782663472353,"tool":"read_file","path":"packages/core/src/schemas/memory.ts"}
+{"t":1782663472361,"tool":"grep","pattern":"markdown.*vault|vault.*parse|parseMemory|parse.*memory"}
+{"t":1782663478159,"tool":"read_file","path":"packages/core/src/store/markdown/memory-doc.ts"}
+{"t":1782663486702,"tool":"read_file","path":"packages/core/src/store/memory-store.ts"}
+{"t":1782663488035,"tool":"read_file","path":"packages/core/src/store/memory-types.ts"}
+{"t":1782663501780,"tool":"grep","pattern":"flags.*:","matches":0}
+{"t":1782663501781,"tool":"grep","pattern":"curator_note.*z\\."}

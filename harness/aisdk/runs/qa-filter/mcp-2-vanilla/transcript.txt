@@ -1,0 +1,116 @@
+Now I have a complete picture. Let me trace the full call chain and answer your questions.
+
+## Complete Call Chain: `recall` tools/call JSON-RPC Message
+
+### 1. HTTP Transport Layer
+
+**`createRouteHandler`** in `packages/mcp-server/src/http/routes.ts` (line 53)
+- The HTTP request arrives at `/mcp` POST
+- Authenticates via **`authenticateMcp`** in `packages/mcp-server/src/http/auth.ts` (line 64)
+- Reads the JSON body via **`readJson`** in `routes.ts` (line 210)
+- Calls **`handleMcpPayload`** with the parsed payload
+
+### 2. JSON-RPC Envelope Layer
+
+**`handleMcpPayload`** in `packages/mcp-server/src/mcp/rpc.ts` (line 46)
+- Dispatches to **`handleMcpMessage`** (line 28) for single messages
+
+**`handleMcpMessage`** in `rpc.ts` (line 28)
+- Validates the JSON-RPC 2.0 envelope
+- Calls **`dispatchMcp`** with the method and params
+
+### 3. MCP Dispatch Layer
+
+**`dispatchMcp`** in `packages/mcp-server/src/mcp/dispatch.ts` (line 16)
+- Routes `tools/call` to **`callTool`** (line 79)
+
+**`callTool`** in `dispatch.ts` (line 79)
+- Looks up the tool by name in `toolsByName`
+- Calls `tool.handler(store, args, context)` — for `recall`, this is the handler in `tools/recall.ts`
+
+### 4. Recall Tool Handler
+
+**`recall.handler`** in `packages/mcp-server/src/mcp/tools/recall.ts` (line 27)
+1. Calls **`scopeAgentArgs`** in `packages/mcp-server/src/mcp/visibility.ts` (line 22) to resolve agent identity and sanitize args
+2. **Deletes `conv_id`** (line 30): `delete scoped.conv_id;`
+3. Calls **`store.recall(scoped)`** — the core retrieval
+
+### 5. Core Store Recall
+
+**`storeRecall`** (closure) in `packages/core/src/store/librarian-store.ts` (line 324)
+```typescript
+const storeRecall = async (input: Record<string, unknown> = {}): Promise<Memory[]> => {
+  const query = typeof input.query === "string" ? input.query : "";
+  // filter-only (no query) stays on the keyword path
+  if (!query.trim()) return markdownMemory.searchMemories(input);
+  return recallMemories(
+    { index: await corpusIndex(), getMemory: (id) => markdownMemory.getMemory(id) },
+    query,
+    { tags: ..., limit: ... },
+  );
+};
+```
+
+### 6. Two Core Paths
+
+#### Path A: With Query (Hybrid Index)
+
+**`recallMemories`** in `packages/core/src/store/corpus-index.ts` (line 247)
+- Calls **`deps.index.recall(query, { limit })`** which invokes **`recallFromIndex`**
+
+**`recallFromIndex`** in `packages/core/src/store/index/recall.ts` (line 41)
+- Calls **`deps.hybrid.search(query, ...)`** for direct matches
+- Expands backlink neighbors via **`deps.linkGraph.neighbors(hit.id)`**
+- Returns ranked `RecalledDoc[]` with `matchedDirectly` provenance
+
+**`HybridIndex.search`** in `packages/core/src/store/index/hybrid-index.ts` (line 104)
+- Runs keyword search via **`keyword.search(query)`**
+- Runs vector search via **`vector.search(queryVector)`**
+- Computes exact-phrase signal for multi-token queries
+- Fuses all three signals with **Reciprocal Rank Fusion (RRF)**
+
+#### Path B: No Query (Keyword-Only Fallback)
+
+**`searchMemories`** in `packages/core/src/store/markdown/markdown-memory-store.ts` (line 396)
+- Filters by status (default `active`) and tags
+- Tokenizes the query and scores by keyword relevance
+- Applies `FLAG_PENALTY` soft-demote for flagged memories
+- Returns top-N by score
+
+### 7. Response Formatting
+
+Back in `recall.handler`:
+- **`formatRecall`** in `packages/core/src/formatters/index.ts` (line 20) formats memories as markdown
+- **`textResult`** in `packages/mcp-server/src/mcp/result.ts` (line 7) wraps in MCP content envelope
+- The result flows back through `dispatchMcp` → `handleMcpMessage` → `handleMcpPayload` → `sendJson` in `routes.ts` (line 188)
+
+---
+
+## Where is `conv_id` dropped and why?
+
+**Location:** `packages/mcp-server/src/mcp/tools/recall.ts`, line 30:
+```typescript
+// conv_id was a domain-routing signal, not a search field.
+delete scoped.conv_id;
+```
+
+**Why:** `conv_id` was historically used as a domain-routing signal (to scope memories by conversation/domain), but this was removed in the rethink (D16 — domain scoping retired). It is no longer a search field or filter parameter. The comment explicitly states it was "a domain-routing signal, not a search field." The deletion prevents stale `conv_id` values from agent requests from leaking into the store call where they would be ignored or cause confusion.
+
+---
+
+## Why does a no-query recall take a different core path?
+
+**Location:** `packages/core/src/store/librarian-store.ts`, lines 325-327:
+```typescript
+const query = typeof input.query === "string" ? input.query : "";
+// filter-only (no query) stays on the keyword path
+if (!query.trim()) return markdownMemory.searchMemories(input);
+```
+
+**Why:** The hybrid index (`recallFromIndex` → `HybridIndex.search`) requires a query string to embed and search against. When there is no query (filter-only recall, e.g., just filtering by tags), the system falls back to `searchMemories` which:
+
+1. **Does not require embedding** — it uses pure keyword/token matching
+2. **Can still apply tag filters** — the `tagSet` filtering works without a query
+3. **Avoids unnecessary model calls** — no query means no need to load/embed through the vector model
+
+The comment "filter-only (no query) stays on the keyword path" captures this: when the caller wants to filter by tags without a semantic search query, the simpler keyword-based `searchMemories` is sufficient and more efficient.

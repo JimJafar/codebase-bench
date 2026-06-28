@@ -1,0 +1,11 @@
+The rename is complete. All references to the function defined in `packages/core/src/store/corpus-index.ts` have been renamed to `searchReferences2`:
+
+1. **Definition**: `packages/core/src/store/corpus-index.ts:161` ✓
+2. **Re-export**: `packages/core/src/index.ts:463` ✓
+3. **Import with alias**: `packages/core/src/store/librarian-store.ts:20` ✓ (kept the alias `searchVaultReferences`)
+4. **Test imports and usages**: All updated ✓
+
+The remaining `searchReferences` occurrences are correctly left unchanged:
+- `librarian-store.ts:84,344,350` - Interface method and its implementation (different entity)
+- `corpus-index.test.ts:4,88` - Comments and test name strings
+- `reference-search.test.ts:60` - Test describe block name string

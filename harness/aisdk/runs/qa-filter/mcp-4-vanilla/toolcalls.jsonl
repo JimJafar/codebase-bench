@@ -1,0 +1,17 @@
+{"t":1782663025164,"tool":"list_dir","path":"."}
+{"t":1782663025171,"tool":"grep","pattern":"bearer"}
+{"t":1782663025171,"tool":"grep","pattern":"agent_id"}
+{"t":1782663043418,"tool":"read_file","path":"packages/mcp-server/src/mcp/visibility.ts"}
+{"t":1782663043418,"tool":"read_file","path":"packages/mcp-server/src/http/auth.ts"}
+{"t":1782663043418,"tool":"read_file","path":"packages/mcp-server/src/mcp/dispatch.ts"}
+{"t":1782663052149,"tool":"read_file","path":"packages/core/src/caller-identity.ts"}
+{"t":1782663052149,"tool":"read_file","path":"packages/mcp-server/src/http/routes.ts"}
+{"t":1782663063915,"tool":"read_file","path":"packages/mcp-server/src/mcp/tools/remember.ts"}
+{"t":1782663063915,"tool":"read_file","path":"packages/mcp-server/src/mcp/tools/flag-memory.ts"}
+{"t":1782663063916,"tool":"read_file","path":"packages/mcp-server/tests/mcp/flag-memory.test.ts"}
+{"t":1782663071098,"tool":"read_file","path":"packages/mcp-server/src/mcp/rpc.ts"}
+{"t":1782663071106,"tool":"grep","pattern":"verifyDbToken|verifyAgentToken"}
+{"t":1782663075488,"tool":"read_file","path":"packages/core/src/auth/agent-tokens.ts"}
+{"t":1782663075489,"tool":"read_file","path":"packages/mcp-server/src/bin/http.ts"}
+{"t":1782663090492,"tool":"read_file","path":"packages/mcp-server/src/mcp/tools/recall.ts"}
+{"t":1782663090492,"tool":"read_file","path":"packages/mcp-server/tests/mcp/caller-resolution.mcp.test.ts"}

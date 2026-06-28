@@ -1,0 +1,131 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about the flow of an `update` operation in what appears to be a TypeScript monorepo. They want to understand the call chain from `validateOne` through to the apply verdict and execution. I need to find the relevant code that handles update operations.\n\nLet me start by searching for `validateOne` and `update` related code.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "validateOne"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "update.*verdict|verdict.*update"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "Let me look at the `validateOne` function and understand the flow. I'll read the file and also search for update-related code.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-validate.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "Now I have a good understanding of the validation flow. Let me also look at the apply layer to understand how the verdict is applied. Let me search for the apply-related code.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "curator-apply-policy|applyVerdict|apply.*verdict"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "applyUpdate|apply.*update"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "Let me look at the apply-related files to understand the full flow. I'll start with `grooming-apply.ts` and `curator-apply-policy.ts`.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-apply.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/curator-apply-policy.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "",
+    "reasoning": "Now I have a good picture of the flow. Let me also check the `GroomingMemoryPatch` type to understand the patch structure, and look at the `redactSecrets` function to understand the secret detection.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "GroomingMemoryPatch"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-output.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 5,
+    "text": "",
+    "reasoning": "Now let me also look at the `redactSecrets` function to understand the secret detection mechanism.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-redaction.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 6,
+    "text": "",
+    "reasoning": "Now I have a comprehensive understanding of the flow. Let me also check the `matchesTombstone` and `curationContentFingerprint` functions to complete the picture.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-fingerprint.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 7,
+    "text": "I now have a complete picture of the `update` operation flow. Let me trace it systematically from `validateOne` through to the apply verdict and execution.\n\n---\n\n## Complete `update` Operation Flow\n\n### 1. Validation Phase — `validateOne` in `packages/core/src/grooming-validate.ts`\n\nEntry point: `validateOne(op: GroomingOperation, gate: Gate)` at line 111.\n\n#### Step 1a: Resolve referenced IDs\n```\nreferencedMemoryIds(op)  →  [op.source_memory_id]   (line 167-169)\n```\n\n#### Step 1b: Guard 1 — Referential (shared)\nLines 115-117: Iterates `memoryIds`, checks `gate.items.has(id)`. Rejects with `\"references a memory not in the evidence\"`.\n\n#### Step 1c: Guard 2 — Proposed-source (shared with archive/merge/split)\nLines 121-125: Since `update` ∈ `MUTATES_SOURCE` (line 70-75), iterates source IDs and rejects if any has `status === \"proposed\"` with reason `\"operates on a proposed memory\"`.\n\n#### Step 1d: Guard 3 — Slice-boundary (**update-specific**)\nLines 130-132:\n```\npatchTouchesBoundary(op.patch)  →  patch.visibility !== undefined   (line 217-219)\n```\nRejects with `\"would change a slice-boundary field (visibility)\"`.\n\n#### Step 1e: Guard 4 — Secret (partial update-specific)\nLines 135-138:\n- `newMemoriesOf(op)` returns `[]` for update (line 176-187, falls to `default`)\n- **Update-specific**: `patchHasSecret(op.patch)` (line 225-232):\n  ```\n  textHasSecret([patch.title ?? \"\", patch.body ?? \"\", ...(patch.tags ?? []), ...(patch.applies_to ?? [])])\n  ```\n  Which calls `redactSecrets(field).count > 0` (line 234-236) from `packages/core/src/grooming-redaction.ts`.\n\nRejects with `\"contains secret-looking material\"`.\n\n#### Step 1f: Guard 5 — Empty / Duplicate / Resurrection (over resulting content)\nLines 142-152:\n\n**Resulting content computation** (update-specific branch, lines 204-208):\n```\nresultingContent(op, gate)  →\n  const existing = gate.items.get(op.source_memory_id);\n  [{ title: op.patch.title ?? existing.title, body: op.patch.body ?? existing.body }]\n```\n\n- **Empty check** (line 143): `c.title.trim() === \"\" || c.body.trim() === \"\"` → rejects `\"would create an empty memory\"`\n- **Duplicate check** (line 147): `duplicatesActive(c, sources, gate.activeMemories)` (lines 241-250):\n  - Computes `curationContentFingerprint(content.title, content.body)` from `packages/core/src/grooming-fingerprint.ts` (line 61-63, which calls `redactSecrets` then `contentFingerprint`)\n  - Compares against all active memories (excluding the op's own sources)\n  - Rejects `\"would duplicate an active memory\"`\n- **Resurrection check** (line 150): `matchesTombstone(c, gate.tombstoneRefs)` from `packages/core/src/grooming-fingerprint.ts` (lines 93-107):\n  - Computes fingerprint and normalized title via `curationContentFingerprint` / `curationNormalizedTitle`\n  - Rejects `\"would resurrect archived content\"`\n\n#### Step 1g: Approval flag\nLine 154:\n```\ntouchesProtected(op, gate.items)  →  sourceProtected(op.source_memory_id)   (line 269-270)\n```\nReturns `{ decision: \"accept\", targetRequiresApproval: boolean }`.\n\n---\n\n### 2. Apply Phase — `applyOperations` in `packages/core/src/grooming-apply.ts`\n\nEntry: `applyOperations(validated, context, deps)` at line 84.\n\nFor each accepted operation:\n\n#### Step 2a: Decision — `decideApplication` in `packages/core/src/curator-apply-policy.ts`\nLines 109-114 call:\n```\ndecideApplication({\n  operation: \"update\",\n  confidence: operation.confidence,\n  threshold: deps.confidenceThreshold,\n  targetRequiresApproval: outcome.targetRequiresApproval,\n})\n```\n\n`decideApplication` (lines 39-45) evaluates in order:\n1. `noop` → skip (not update)\n2. `forceProposal === true` → propose\n3. `targetRequiresApproval` → propose\n4. `archive` or `split` → propose (not update)\n5. **Final**: `confidence >= threshold ? \"apply\" : \"propose\"`\n\n---\n\n### 3. Execution Phase\n\n#### Path A: Auto-apply (`decision === \"apply\"`)\n\n`applyOp(op, exec)` at lines 153-179, update branch (lines 157-159):\n```\nc.store.updateMemory(op.source_memory_id, op.patch, c.actorId);\nreturn [op.source_memory_id];\n```\n\n#### Path B: Propose (`decision === \"propose\"`)\n\n`proposeOp(op, exec)` at lines 186-265, update branch (lines 223-237):\n```\nconst existing = c.store.getMemory(op.source_memory_id);\nif (!existing) throw new Error(\"update source missing from store\");\nreturn [\n  createMemory(\n    c,\n    correctedMemory(existing, op.patch),   // ← content computation\n    [op.source_memory_id],\n    { requiresApproval: true },\n    provenance(\"update\", op.rationale),\n  ).id,\n];\n```\n\n**`correctedMemory`** (lines 334-345) — the authoritative content reconstruction:\n```\n{\n  title: patch.title ?? existing.title,\n  body: patch.body ?? existing.body,\n  applies_to: patch.applies_to ?? existing.applies_to,\n  confidence: patch.confidence ?? existing.confidence,\n  tags: patch.tags ?? existing.tags,\n}\n```\n\n**`provenance`** (lines 281-283):\n```\n{ proposed_action: \"update\", rationale: redactSecrets(rationale).redacted }\n```\n\n**`createMemory`** → `buildCreateCall` (lines 290-316) constructs the store call with `curator_note` containing `run_id`, `supersedes`, `source: \"grooming\"`, `proposed_action`, and `rationale`.\n\n---\n\n### 4. Audit Recording\n\n`record(deps, op, status, rationale, targets, payload)` (lines 347-365) calls `deps.store.recordCurationOperation` with:\n- `operation_type: \"update\"`\n- `source_memory_ids: [op.source_memory_id]` (from `sourceMemoryIds`, line 394-396)\n- `proposed_payload: { source_memory_id, patch }` (from `operationPayload`, line 377-378)\n- `rationale` redacted via `redactSecrets(rationale).redacted`\n\n---\n\n### Summary of Update-Specific Helpers\n\n| Helper | File | Purpose |\n|--------|------|---------|\n| `patchTouchesBoundary` | `grooming-validate.ts:217` | Guards against visibility changes |\n| `patchHasSecret` | `grooming-validate.ts:225` | Secret detection on patch fields |\n| `resultingContent` (update branch) | `grooming-validate.ts:204-208` | Merges patch over existing for empty/dup/resurrection checks |\n| `touchesProtected` (update branch) | `grooming-validate.ts:269-270` | Checks if source memory requires approval |\n| `correctedMemory` | `grooming-apply.ts:334` | Reconstructs full memory from store + patch for proposals |\n| `provenance` | `grooming-apply.ts:281` | Stamps `proposed_action: \"update\"` on proposal |",
+    "reasoning": "Now I have a complete picture of the flow. Let me trace through the entire `update` operation path from `validateOne` to the apply verdict and execution.\n\nLet me summarize the flow:\n\n1. **`validateOne`** in `packages/core/src/grooming-validate.ts`:\n   - Calls `referencedMemoryIds(op)` → for update, returns `[op.source_memory_id]`\n   - **Guard 1 (Referential)**: Checks if the source memory ID exists in `gate.items`\n   - **Guard 2 (Proposed-source)**: Since `update` is in `MUTATES_SOURCE`, checks if the source memory has `status === \"proposed\"`\n   - **Guard 3 (Slice-boundary)**: **Update-specific** — calls `patchTouchesBoundary(op.patch)` to check if `patch.visibility !== undefined`\n   - **Guard 4 (Secret)**: Calls `newMemoriesOf(op)` (returns `[]` for update) and **update-specific** `patchHasSecret(op.patch)` which calls `textHasSecret` → `redactSecrets`\n   - **Guard 5 (Empty/Duplicate/Resurrection)**: Calls `resultingContent(op, gate)` which for update computes `{ title: op.patch.title ?? existing.title, body: op.patch.body ?? existing.body }`\n     - Empty check: `c.title.trim() === \"\" || c.body.trim() === \"\"`\n     - Duplicate check: `duplicatesActive(c, sources, gate.activeMemories)` → uses `curationContentFingerprint`\n     - Resurrection check: `matchesTombstone(c, gate.tombstoneRefs)`\n   - Returns `{ decision: \"accept\", targetRequiresApproval: touchesProtected(op, gate.items) }` — for update, checks `sourceProtected(op.source_memory_id)`\n   \n2. **`applyOperations`** in `packages/core/src/grooming-apply.ts` receives the validated operation and calls `decideApplication` with the operation type, confidence score, threshold, and whether the target requires approval.\n\n3. **`decideApplication`** in `packages/core/src/curator-apply-policy.ts` evaluates the decision: if the target requires approval, it returns \"propose\"; otherwise it compares confidence against the threshold to determine \"apply\" or \"propose\".\n\n4. When the decision is \"apply\", `applyOp` executes the operation by calling `c.store.updateMemory(op.source_memory_id, op.patch, c.actorId)`.\n\n5. When the decision is \"propose\", `proposeOp` retrieves the existing memory from the store and constructs a corrected version using `correctedMemory(existing, op.patch)`, which merges the patch fields with the existing values.\n\n6. The corrected memory is then created as a new proposal via `createMemory` with the appropriate options and provenance metadata.\n\n7. Finally, `record` logs the curation operation to the audit trail.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

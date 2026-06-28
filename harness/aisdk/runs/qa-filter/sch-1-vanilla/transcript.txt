@@ -1,0 +1,68 @@
+Here is the complete answer:
+
+## Curator Operation Discriminated Union
+
+### 1. The Six Variants
+
+The LLM may emit six operation variants, each defined as a strict Zod object schema in `packages/core/src/grooming-output.ts`:
+
+| Variant | Schema | Discriminator Value | Key Fields |
+|---------|--------|---------------------|------------|
+| **noop** | `NoopSchema` (line 52) | `"noop"` | `source_memory_ids`, `rationale`, `confidence` |
+| **archive** | `ArchiveSchema` (line 58) | `"archive"` | `source_memory_ids` (min 1), `rationale`, `confidence` |
+| **update** | `UpdateSchema` (line 64) | `"update"` | `source_memory_id`, `patch` (GroomingMemoryPatchSchema), `rationale`, `confidence` |
+| **merge** | `MergeSchema` (line 71) | `"merge"` | `source_memory_ids` (min 2), `replacement` (GroomingMemoryInputSchema), `rationale`, `confidence` |
+| **split** | `SplitSchema` (line 78) | `"split"` | `source_memory_id`, `replacements` (min 2 GroomingMemoryInputSchema), `rationale`, `confidence` |
+| **create** | `CreateSchema` (line 85) | `"create"` | `memory` (GroomingMemoryInputSchema), `rationale`, `confidence` |
+
+The TypeScript type alias `CuratorOperationType` in `packages/core/src/curator-apply-policy.ts` (line 22) mirrors these six literals:
+```ts
+export type CuratorOperationType = "create" | "update" | "merge" | "split" | "archive" | "noop";
+```
+
+### 2. The Union Schema
+
+**`GroomingOperationSchema`** in `packages/core/src/grooming-output.ts` (line 92):
+```ts
+export const GroomingOperationSchema = z.discriminatedUnion("type", [
+  NoopSchema,
+  ArchiveSchema,
+  UpdateSchema,
+  MergeSchema,
+  SplitSchema,
+  CreateSchema,
+]);
+```
+This is a Zod discriminated union keyed on the `"type"` field.
+
+### 3. Structural Validation Function
+
+**`parseGroomingOutput`** in `packages/core/src/grooming-output.ts` (line 119):
+```ts
+export function parseGroomingOutput(raw: string): ParsedGroomingOutput
+```
+This function:
+- Strips markdown code fences from the raw LLM response
+- Parses the JSON envelope expecting an `{ operations: [...] }` shape
+- Runs `GroomingOperationSchema.safeParse()` on each element individually
+- Returns a `ParsedGroomingOutput` with `operations` (valid ones) and `rejected` (invalid ones with index + reason)
+- Per-operation validation ensures one bad operation never discards the entire batch
+
+### 4. Context-Dependent Validation Function
+
+**`validateOperations`** in `packages/core/src/grooming-validate.ts` (line 77):
+```ts
+export function validateOperations(
+  operations: GroomingOperation[],
+  context: ValidationContext,
+): ValidatedOperation[]
+```
+This function runs five hard guards on already-schema-valid operations, requiring the evidence bundle (`ValidationContext`):
+
+1. **Referential guard** — every referenced memory/session ID must exist in the evidence bundle
+2. **Proposed-source guard** — mutating ops (`archive`/`update`/`merge`/`split`) cannot operate on proposed memories
+3. **Slice-boundary guard** — ops cannot change `visibility` (the only remaining slice-boundary field)
+4. **Secret guard** — rejects any operation carrying secret-looking content (via `redactSecrets`)
+5. **Empty/duplicate/resurrection guards** — applied to the resulting content of every operation (including patched updates), checking for empty memories, duplicates of active memories, and matches against tombstone fingerprints
+
+Each operation receives an `OperationOutcome` of either `{ decision: "accept"; targetRequiresApproval: boolean }` or `{ decision: "reject"; reason: string }`.

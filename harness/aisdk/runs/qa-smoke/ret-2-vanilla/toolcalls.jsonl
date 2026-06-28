@@ -1,0 +1,4 @@
+{"t":1782661212352,"tool":"grep","pattern":"buildHybridIndex"}
+{"t":1782661214505,"tool":"read_file","path":"packages/core/src/store/index/hybrid-index.ts"}
+{"t":1782661222027,"tool":"read_file","path":"packages/core/src/store/index/keyword-index.ts"}
+{"t":1782661222027,"tool":"read_file","path":"packages/core/src/store/index/vector-index.ts"}

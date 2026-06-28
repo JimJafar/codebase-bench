@@ -1,0 +1,53 @@
+{
+  "qid": "sch-2",
+  "subsystem": "schemas",
+  "difficulty": "hard",
+  "recall": 0.8333,
+  "precision": 0.1389,
+  "requiredTotal": 6,
+  "citedRequiredCount": 5,
+  "citedDictCount": 36,
+  "citedRequired": [
+    "scopeAgentArgs",
+    "resolveCaller",
+    "normaliseCallerId",
+    "applyAlias",
+    "assertRoleMayUseId"
+  ],
+  "missed": [
+    "toCanonicalId"
+  ],
+  "extraCited": [
+    "actorId",
+    "agent",
+    "agentId",
+    "alias",
+    "aliases",
+    "allowed",
+    "before",
+    "boundId",
+    "canonical",
+    "complete",
+    "DEFAULT_AGENT_ID",
+    "entry",
+    "error",
+    "exactly",
+    "firstSupplied",
+    "found",
+    "input",
+    "legacy",
+    "lines",
+    "match",
+    "normalised",
+    "present",
+    "recall",
+    "remember",
+    "resolved",
+    "scope",
+    "scoped",
+    "server",
+    "target",
+    "token",
+    "tools"
+  ]
+}

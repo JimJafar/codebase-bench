@@ -1,0 +1,26 @@
+All the changes are complete. Let me summarize what was done:
+
+## Summary of Changes
+
+### 1. Function Definition (packages/core/src/store/corpus-index.ts)
+- Line 161: Renamed `export async function searchReferences(` to `export async function searchReferences2(`
+
+### 2. Re-export (packages/core/src/index.ts)
+- Line 463: Changed `searchReferences,` to `searchReferences2,`
+
+### 3. Import with Alias (packages/core/src/store/librarian-store.ts)
+- Line 20: Changed `searchReferences as searchVaultReferences,` to `searchReferences2 as searchVaultReferences,`
+- The local alias `searchVaultReferences` and all its usages remain unchanged (as requested)
+
+### 4. Test Files
+- **packages/core/tests/store/corpus-index.test.ts**: Updated import and all function calls to `searchReferences2`
+- **packages/core/tests/store/reference-search.test.ts**: Updated import and all function calls to `searchReferences2`
+
+### NOT Renamed (as requested)
+The following `searchReferences` occurrences were intentionally NOT renamed because they are unrelated:
+- `LibrarianStore.searchReferences` interface method and implementation (different function)
+- Comments mentioning the function name
+- Test name strings (e.g., `describe("searchReferences (chunked, cache-backed)")`)
+- tRPC procedure `vault.searchReferences` in other packages
+- MCP tool `searchReferences` in other packages
+- Dashboard action `searchReferencesAction`

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/grooming-validate.ts b/packages/core/src/grooming-validate.ts
+index c2dfbd8..d81a49b 100644
+--- a/packages/core/src/grooming-validate.ts
++++ b/packages/core/src/grooming-validate.ts
+@@ -204,7 +204,7 @@ function resultingContent(op: GroomingOperation, gate: Gate): Content[] {
+     case "update": {
+       const existing = gate.items.get(op.source_memory_id);
+       if (!existing) return []; // unreachable: referential guard already passed
+-      return [{ title: existing.title, body: existing.body }];
++      return [{ title: op.patch.title ?? existing.title, body: op.patch.body ?? existing.body }];
+     }
+     default:
+       return [];

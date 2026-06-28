@@ -1,0 +1,94 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about a function called `recallFromIndex` and how it processes hybrid hits into a final ranked list. They want to understand:\n1. How seed hits are bounded\n2. How backlink neighbours are discovered and scored\n3. The rule preventing a neighbour from outranking a direct match\n4. The exact sort key\n5. The graph function consulted and the source of its edges\n\nLet me start by searching for `recallFromIndex` in the codebase.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "recallFromIndex"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "Good, I found the main implementation in `packages/core/src/store/index/recall.ts`. Let me read that file to understand how `recallFromIndex` works.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/recall.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "Now I have the main implementation. Let me also look at the `LinkGraph` type and its `neighbors` function to understand the graph function consulted and the source of its edges.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/link-graph.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "Now I have a complete picture. Let me also check the test file to see if there are any additional details about the behavior.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/tests/store/index/recall.test.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "",
+    "reasoning": "Now I have all the information I need to provide a comprehensive answer. Let me also check the `parseWikilinks` function to understand the source of edges.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "parseWikilinks",
+          "path": "packages/core/src"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 5,
+    "text": "",
+    "reasoning": "Let me quickly check the `parseWikilinks` function to understand the source of edges.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/corpus/wikilink.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 6,
+    "text": "Now I have all the details. Here's a thorough explanation:\n\n---\n\n## How `recallFromIndex` Turns Raw Hybrid Hits into a Final Ranked List\n\nThe function lives in **`packages/core/src/store/index/recall.ts`** (lines 41–84).\n\n### 1. Seed Hits Are Bounded by `SEED_CAP`\n\nOn line 50:\n```ts\nconst primary = await deps.hybrid.search(query, Math.max(SEED_CAP, limit));\n```\n\nThe constant `SEED_CAP = 50` (line 39) sets a floor on how many hybrid hits are fetched. The actual fetch count is `Math.max(SEED_CAP, limit)`, so:\n- If the caller requests `limit: 12` (the default), **50** seed hits are retrieved.\n- If the caller requests `limit: 100`, **100** seed hits are retrieved.\n\nThis generous headroom ensures neighbours have room to compete before the final `slice(0, limit)` on line 83 bounds the output.\n\n### 2. Backlink Neighbours: Discovery and Scoring\n\nWhen `expandBacklinks` is `true` (the default), lines 54–69 iterate over every seed hit:\n\n```ts\nfor (const hit of primary) {\n  const neighborScore = hit.score * decay;\n  for (const neighborId of deps.linkGraph.neighbors(hit.id)) {\n    // ...\n  }\n}\n```\n\n- **Discovery**: `deps.linkGraph.neighbors(hit.id)` returns all one-hop neighbours (outbound ∪ inbound, deduped, self-links excluded).\n- **Scoring**: Each neighbour receives `hit.score * decay`, where `decay` defaults to `0.5` (line 48). Neighbours are always decayed, never boosted.\n- **Single-hop only**: Only direct matches' neighbours are expanded; neighbours of neighbours are never pulled in.\n\nIf a neighbour is discovered via multiple paths, the strongest decayed score is kept (line 65: `Math.max(existing.score, neighborScore)`).\n\n### 3. Rule Preventing a Neighbour from Outranking a Direct Match\n\nTwo mechanisms enforce this:\n\n**a) Score preservation (lines 63–66):**\n```ts\n} else if (!existing.direct) {\n  // keep the strongest backlink path; never downgrade a direct match\n  existing.score = Math.max(existing.score, neighborScore);\n}\n```\nIf a document is already a direct match (`existing.direct === true`), it is **never** downgraded to a neighbour score. The `else if (!existing.direct)` guard ensures direct matches keep their original hybrid score.\n\n**b) Sort priority (lines 77–82):**\n```ts\nranked.sort(\n  (a, b) =>\n    Number(b.matchedDirectly) - Number(a.matchedDirectly) ||\n    b.score - a.score ||\n    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),\n);\n```\nThe first sort key is `matchedDirectly` (coerced to `1` for `true`, `0` for `false`). This guarantees **all direct matches appear before any neighbour**, regardless of raw score.\n\n### 4. The Exact Sort Key\n\nThe three-part comparator (lines 77–82) is:\n\n1. **`Number(b.matchedDirectly) - Number(a.matchedDirectly)`** — Direct matches (`true` → `1`) sort before neighbours (`false` → `0`).\n2. **`b.score - a.score`** — Within the same direct/neighbour tier, higher scores come first.\n3. **`(a.id < b.id ? -1 : a.id > b.id ? 1 : 0)`** — Lexicographic ID comparison for deterministic tie-breaking.\n\n### 5. The Graph Function Consulted\n\nThe function called is **`neighbors(id: string): string[]`** on the `LinkGraph` interface, defined in **`packages/core/src/store/index/link-graph.ts`** (line 16). Its implementation (lines 61–65):\n\n```ts\nneighbors: (id) => {\n  const out = new Set<string>([...list(outbound, id), ...list(inbound, id)]);\n  out.delete(id); // a self-link is not a neighbour\n  return [...out];\n},\n```\n\nIt returns the union of outbound and inbound edges, deduped, with self-links removed.\n\n### 6. Source of the Graph Edges\n\nEdges come from **`parseWikilinks`** in **`packages/core/src/store/corpus/wikilink.ts`** (line 37). This function scans document bodies for Obsidian-style wikilinks matching the regex:\n\n```ts\nconst WIKILINK = /(!?)\\[\\[([^[\\]|#]+)(#[^[\\]|]+)?(\\|[^[\\]]+)?\\]\\]/g;\n```\n\nIn `buildLinkGraph` (line 48 of `link-graph.ts`):\n```ts\nfor (const link of parseWikilinks(doc.body)) {\n  const target = link.target;\n  // ...\n  add(outbound, doc.id, target);\n  add(inbound, target, doc.id);\n}\n```\n\nEach `[[target]]` in a document's markdown body creates:\n- An **outbound** edge from the document to the target.\n- An **inbound** (backlink) edge from the target to the document.\n\n---\n\n**Summary**: `recallFromIndex` fetches up to `max(50, limit)` hybrid seed hits, expands one hop via `linkGraph.neighbors()` (edges sourced from `parseWikilinks` over document bodies), scores neighbours at `parentScore × 0.5`, protects direct matches from downgrading, and sorts by `[direct-first, score-desc, id-asc]` before slicing to the requested limit.",
+    "reasoning": "Now I have all the information needed to provide a comprehensive answer about how `recallFromIndex` works. Let me summarize:\n\n1. **Seed hits bounding**: The `SEED_CAP` constant (50) is used with `Math.max(SEED_CAP, limit)` to determine how many hybrid hits to fetch initially.\n\n2. **Backlink neighbours discovery and scoring**: For each seed hit, `deps.linkGraph.neighbors(hit.id)` is called to get neighbours. Each neighbour gets a score of `hit.score * decay` (where decay defaults to 0.5).\n\n3. **Rule preventing neighbour from outranking direct match**: In the sort key, `Number(b.matchedDirectly) - Number(a.matchedDirectly)` ensures direct matches always come first. Additionally, when a neighbour is already in entries as a direct match, it's never downgraded (line 63-66).\n\n4. **Exact sort key**: Three-part comparison:\n   - Direct match status (direct first)\n   - Score (descending)\n   - ID (lexicographic for determinism)\n\n5. **Graph function consulted**: `neighbors(id)` method on the `LinkGraph` interface.\n\n6. **Source of edges**: `parseWikilinks` from `packages/core/src/store/corpus/wikilink.ts` which extracts wikilinks (`[[target]]` syntax) from document bodies.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

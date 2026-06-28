@@ -1,0 +1,12 @@
+All 17 tests pass. The fix was straightforward:
+
+**Root cause:** In the `resultingContent` function (line 204-208), the "update" case was returning the **existing** content instead of the **patched** content. This meant the empty/duplicate/resurrection guards were checking the original memory content, not what the patch would produce.
+
+**Fix:** Changed the update case to apply the patch fields to the existing content:
+```typescript
+// Before (buggy):
+return [{ title: existing.title, body: existing.body }];
+
+// After (fixed):
+return [{ title: op.patch.title ?? existing.title, body: op.patch.body ?? existing.body }];
+```

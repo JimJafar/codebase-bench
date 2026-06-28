@@ -1,0 +1,47 @@
+{
+  "qid": "mcp-5",
+  "subsystem": "mcp-server",
+  "difficulty": "medium",
+  "recall": 0.8,
+  "precision": 0.1333,
+  "requiredTotal": 5,
+  "citedRequiredCount": 4,
+  "citedDictCount": 30,
+  "citedRequired": [
+    "authenticateMcp",
+    "callTool",
+    "toolsForRole",
+    "adminOnly"
+  ],
+  "missed": [
+    "resolveAllowNoAuth"
+  ],
+  "extraCited": [
+    "agent",
+    "allowNoAuth",
+    "complete",
+    "config",
+    "document",
+    "endpoint",
+    "exists",
+    "internalServer",
+    "lines",
+    "matches",
+    "paths",
+    "publicServer",
+    "recall",
+    "remember",
+    "resolve",
+    "resolveAgent",
+    "response",
+    "server",
+    "surface",
+    "token",
+    "tokens",
+    "ToolContext",
+    "ToolDefinition",
+    "tools",
+    "toolsByName",
+    "values"
+  ]
+}

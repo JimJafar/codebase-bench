@@ -1,0 +1,27 @@
+All changes are complete. Let me summarize what was changed:
+
+**Files modified:**
+
+1. **`packages/core/src/store/corpus-index.ts`** (line 161):
+   - Renamed `export async function searchReferences(` → `export async function searchReferences2(`
+
+2. **`packages/core/src/index.ts`** (line 463):
+   - Updated re-export: `searchReferences,` → `searchReferences2,`
+
+3. **`packages/core/src/store/librarian-store.ts`** (line 20):
+   - Updated import with alias: `searchReferences as searchVaultReferences,` → `searchReferences2 as searchVaultReferences,`
+   - The local alias `searchVaultReferences` and its usages remain unchanged
+
+4. **`packages/core/tests/store/corpus-index.test.ts`**:
+   - Updated import: `searchReferences,` → `searchReferences2,`
+   - Updated usages on lines 95 and 148
+
+5. **`packages/core/tests/store/reference-search.test.ts`**:
+   - Updated import: `searchReferences,` → `searchReferences2,`
+   - Updated all function call usages throughout the file
+
+**Not changed (correctly left alone):**
+- `librarian-store.ts:84` - Interface method `searchReferences` on `LibrarianStore` (different symbol)
+- `librarian-store.ts:344` - Property assignment implementing the interface method (different symbol)
+- Comments and test name string literals (not code references)
+- Other `searchReferences` symbols in the repo (MCP tool, tRPC procedure, etc.)

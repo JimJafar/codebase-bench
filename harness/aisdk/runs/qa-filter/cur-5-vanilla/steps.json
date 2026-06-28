@@ -1,0 +1,71 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about a function called `decideApplication` in a TypeScript monorepo. They want to understand:\n1. The precedence order of conditions that short-circuit to skip/propose before confidence is consulted\n2. Which operation types auto-apply\n3. Where the threshold comes from and how corrupt stored values are handled\n4. Why this is the only place where apply/propose/skip is decided\n\nLet me start by searching for `decideApplication` in the codebase.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "decideApplication"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "Good, I found the main function in `packages/core/src/curator-apply-policy.ts`. Let me read that file to understand the logic.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/curator-apply-policy.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "Now I have the main function. Let me also look at how it's called in the two places (intake/apply.ts and grooming-apply.ts) to understand why this is the only place apply/propose/skip is decided.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/intake/apply.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-apply.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "Now I have a comprehensive understanding of the code. Let me also check the test file to see if there's any additional context about the decision matrix.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/tests/curator-apply-policy.test.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "Now I have a complete picture. Here is the thorough walkthrough:\n\n---\n\n## `decideApplication` Precedence Walkthrough\n\nThe function lives in `packages/core/src/curator-apply-policy.ts` at lines 39–45:\n\n```ts\nexport function decideApplication(input: ApplyDecisionInput): ApplyDecision {\n  if (input.operation === \"noop\") return \"skip\";\n  if (input.forceProposal === true) return \"propose\";\n  if (input.targetRequiresApproval) return \"propose\";\n  if (input.operation === \"archive\" || input.operation === \"split\") return \"propose\";\n  return input.confidence >= input.threshold ? \"apply\" : \"propose\";\n}\n```\n\n### Precedence Order (short-circuit conditions before confidence)\n\nThe conditions are evaluated **top-to-bottom**, each short-circuiting the rest:\n\n| Priority | Condition | Verdict | Line |\n|----------|-----------|---------|------|\n| 1 | `operation === \"noop\"` | **`skip`** | 40 |\n| 2 | `forceProposal === true` | **`propose`** | 41 |\n| 3 | `targetRequiresApproval` | **`propose`** | 42 |\n| 4 | `operation === \"archive\" \\|\\| \"split\"` | **`propose`** | 43 |\n| 5 | `confidence >= threshold` | **`apply`** (else `propose`) | 44 |\n\n**Key observations:**\n- `noop` is the **only** path to `skip` — it short-circuits before anything else, including `forceProposal`.\n- `forceProposal` (an ADR 0004 submission-level hint) short-circuits before `targetRequiresApproval` and operation-type checks.\n- `targetRequiresApproval` (a memory-level flag) short-circuits before the archive/split gate.\n- `archive` and `split` are the **only two operations that destroy or restructure information** — they always propose regardless of confidence (per the module comment at lines 8–9).\n\n### Which op types auto-apply?\n\nOnly **`create`**, **`update`**, and **`merge`** can ever reach the confidence gate on line 44 and auto-apply. The other three types are structurally blocked:\n\n- `noop` → always `skip` (line 40)\n- `archive` → always `propose` (line 43)\n- `split` → always `propose` (line 43)\n\nThis is enforced defensively in both callers:\n- `packages/core/src/intake/apply.ts:250-255` — the `apply` switch has a fallthrough for `archive`/`split`/`noop` that returns `skipped` with a comment: *\"decideApplication routes these to propose/skip, never apply\"*.\n- `packages/core/src/grooming-apply.ts:173-177` — `applyOp()` throws `Error(\\`${op.type} is never auto-applied\\`)` for `archive`/`split`/`noop`.\n\n### Where the threshold comes from\n\nThe threshold is read via `readApplyConfidenceThreshold()` (`curator-apply-policy.ts:72-77`):\n\n```ts\nexport function readApplyConfidenceThreshold(store: LlmConnectionReader): number {\n  return (\n    parseThreshold(store.getSetting(APPLY_CONFIDENCE_THRESHOLD_KEY)) ??\n    DEFAULT_APPLY_CONFIDENCE_THRESHOLD\n  );\n}\n```\n\n- **Setting key**: `curator.apply.confidence_threshold` (constant `APPLY_CONFIDENCE_THRESHOLD_KEY` at line 50)\n- **Default**: `0.8` (constant `DEFAULT_APPLY_CONFIDENCE_THRESHOLD` at line 53, per spec §15.3)\n\n### How corrupt stored values are handled\n\n`parseThreshold()` (`curator-apply-policy.ts:55-61`) validates the raw string:\n\n```ts\nfunction parseThreshold(raw: string | null): number | null {\n  if (raw === null) return null;\n  const n = Number(raw);\n  // A corrupt or out-of-range stored value must never widen auto-apply — fall\n  // back to the default rather than honouring it.\n  return Number.isFinite(n) && n >= 0 && n <= 1 ? n : null;\n}\n```\n\nA corrupt value (non-numeric like `\"nope\"`, out-of-range like `\"1.5\"` or `\"-1\"`, or `NaN`) returns `null`, which triggers the `??` fallback to `0.8`. The comment at line 58–59 is explicit: **\"A corrupt or out-of-range stored value must never widen auto-apply\"** — the policy is conservative, defaulting to the safe 0.8 threshold rather than honouring a potentially dangerous value.\n\nThis is tested in `packages/core/tests/curator-apply-policy.test.ts:155-165`.\n\n### Why this is the only place `apply`/`propose`/`skip` is decided\n\nThe module header (`curator-apply-policy.ts:1-3`) states the design invariant:\n\n> *\"The ONE curator apply rule (rethink D13, spec §5.3). Every apply/propose/skip verdict in the system — intake apply (`intake/apply.ts`) and grooming apply (`grooming-apply.ts`) — is produced HERE and nowhere else.\"*\n\nBoth callers are **pure executors** of the verdict:\n\n1. **`applyIntakeJudgment()`** in `packages/core/src/intake/apply.ts:163` calls `decideApplication()` and then branches on the result (`skip` → return `skipped`; `propose` → file proposal; `apply` → execute mutation).\n\n2. **`applyOperations()`** in `packages/core/src/grooming-apply.ts:109` calls `decideApplication()` per validated operation and then routes to `proposeOp()` or `applyOp()` accordingly.\n\nThe decision is centralized because two of its inputs — `targetRequiresApproval` (read from the store at apply time) and `forceProposal` (an upstream submission hint) — only exist at apply time, not at judge time. This is noted in the intake apply header (`intake/apply.ts:8-9`):\n\n> *\"The decision is made HERE (not in the judge step) because two of its inputs only exist at apply time: the target memory's requires_approval flag and the submission's forceProposal hint.\"*",
+    "reasoning": "Now I have a complete picture. Let me summarize the findings:\n\n1. **Precedence order of short-circuit conditions** (from `decideApplication` in `curator-apply-policy.ts:39-45`):\n   - `noop` → `skip` (line 40)\n   - `forceProposal === true` → `propose` (line 41)\n   - `targetRequiresApproval` → `propose` (line 42)\n   - `archive` or `split` operation → `propose` (line 43)\n   - Finally, confidence vs threshold check (line 44)\n\n2. **Auto-apply operation types**: Only `create`, `update`, and `merge` can auto-apply (when confidence ≥ threshold). `archive`, `split`, and `noop` never auto-apply.\n\n3. **Threshold source**: \n   - The key is `curator.apply.confidence_threshold` (`APPLY_CONFIDENCE_THRESHOLD_KEY` at line 50)\n   - Default is `0.8` (`DEFAULT_APPLY_CONFIDENCE_THRESHOLD` at line 53)\n   - Read via `readApplyConfidenceThreshold` (lines 72-77)\n   - Corrupt values handled by `parseThreshold` (lines 55-61): if the value is not finite, or outside [0,1], it returns `null`, which causes the function to fall back to the 0.8 default\n\n4. **Why this is the only place**: The module comment (lines 1-3) explicitly states this is \"The ONE curator apply rule\" and that \"Every apply/propose/skip verdict in the system — intake apply (intake/apply.ts) and grooming apply (grooming-apply.ts) — is produced HERE and nowhere else.\" Both `apply.ts` (line 163) and `grooming-apply.ts` (line 109) call `decideApplication` and then execute based on its return value.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

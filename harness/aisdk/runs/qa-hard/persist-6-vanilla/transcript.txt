@@ -1,0 +1,32 @@
+Based on the codebase, here's how the dashboard editor prevents lost updates when saving a vault file:
+
+## Write Function
+
+The function is **`writeFile`** on the `VaultFileStore` interface, implemented inside `createVaultFileStore` in [`packages/core/src/store/vault-files.ts`](packages/core/src/store/vault-files.ts) (lines 469–485).
+
+## Token Compared
+
+The token is **`expectedHash`** — a SHA-256 hex digest of the file's raw content. When the dashboard loads a file via `readFile`, the returned `VaultFileRead` object includes a `hash` field (line 60: `hash: string;`), computed by the `sha256()` helper (line 328–330). On save, this hash is passed as `options.expectedHash` to `writeFile`.
+
+Inside `writeFile` (lines 473–479), the store re-reads the current file content from disk, computes its SHA-256, and compares it against `expectedHash`:
+
+```ts
+if (options.expectedHash !== undefined) {
+  const current = sha256(fs.readFileSync(abs, "utf8"));
+  if (current !== options.expectedHash) {
+    throw new VaultWriteConflictError(
+      `'${rel}' changed since you loaded it — reload the file and reapply your edit (its content no longer matches the version you started from)`,
+    );
+  }
+}
+```
+
+## Error Raised
+
+The error is **`VaultWriteConflictError`** (defined at line 147 in [`packages/core/src/store/vault-files.ts`](packages/core/src/store/vault-files.ts)):
+
+```ts
+export class VaultWriteConflictError extends Error {}
+```
+
+This is a compare-and-swap (CAS) pattern: if another process or editor modified the file between the time it was read and the time the save is attempted, the hash mismatch causes the write to be refused entirely — preventing silent last-write-wins.

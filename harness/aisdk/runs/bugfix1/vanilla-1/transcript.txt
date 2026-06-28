@@ -1,0 +1,14 @@
+All 1164 tests pass. The fix is complete.
+
+**Summary of the bug:** In `packages/core/src/grooming-validate.ts`, the `resultingContent` function's `update` case was returning the **existing** memory content instead of the **patched** content. This meant the empty/duplicate/resurrection guards (lines 143-152) were checking the wrong content for update operations, allowing updates that would create empty memories, duplicates, or resurrect tombstones to be wrongly accepted.
+
+**The fix:** Changed line 207 from:
+```typescript
+return [{ title: existing.title, body: existing.body }];
+```
+to:
+```typescript
+return [{ title: op.patch.title ?? existing.title, body: op.patch.body ?? existing.body }];
+```
+
+This correctly applies the patch to the existing content so the validation guards check the actual resulting content.

@@ -1,0 +1,117 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about a specific flow in what appears to be an MCP (Model Context Protocol) system. They want to know:\n1. Where a request's caller identity is \"canonicalised\" at the MCP boundary\n2. The single resolver it calls\n3. Every internal guard that resolver applies before returning an `actor_id`\n\nLet me start by searching for relevant terms in the codebase to understand the structure.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "caller.*identity|canonicalise|canonicaliz"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "actor_id"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "MCP.*boundary|boundary.*MCP"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "I'm finding relevant files. Let me dig deeper into the MCP boundary and caller identity resolution. The key files seem to be:\n- `packages/core/src/caller-identity.ts` - the core caller identity module\n- `packages/mcp-server/src/mcp/dispatch.ts` - MCP dispatch\n- `packages/mcp-server/src/mcp/visibility.ts` - MCP visibility\n\nLet me read these files to understand the flow.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/caller-identity.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/dispatch.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "Now I see the core `resolveCaller` function in `packages/core/src/caller-identity.ts`. Let me now look at how the MCP boundary calls this. I need to find where `resolveCaller` is invoked at the MCP boundary. Let me search for where it's imported and used in the MCP server.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "resolveCaller"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/visibility.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "Now I have a clear picture. Let me also look at the test file to understand the full flow better, and check if there are any other places where `resolveCaller` is called at the MCP boundary.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/tests/mcp/caller-resolution.mcp.test.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "",
+    "reasoning": "Now I have a comprehensive picture. Let me also check how `scopeAgentArgs` is used in the tool handlers to confirm the full flow.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "scopeAgentArgs"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 5,
+    "text": "Now I have the complete picture. Let me verify the internal guards by re-reading the key resolver function one more time to be thorough:\n\n",
+    "reasoning": "Now I have the complete picture. Let me summarize what I've found:\n\n1. **Where canonicalisation happens at the MCP boundary**: In `scopeAgentArgs` in `packages/mcp-server/src/mcp/visibility.ts`\n\n2. **The single resolver it calls**: `resolveCaller` from `@librarian/core` (defined in `packages/core/src/caller-identity.ts`)\n\n3. **The internal guards that `resolveCaller` applies before returning an `actor_id`**:\n\nLooking at the `resolveCaller` function in `packages/core/src/caller-identity.ts` (lines 197-246), the guards are:\n\n1. **Missing identity guard** (lines 205-210): If no candidate id is found from any source, either throw an error or fall back to `DEFAULT_AGENT_ID` if `allowMissingDuringMigration` is true.\n\n2. **Normalisation** (line 212): The candidate is normalised via `normaliseCallerId` which:\n   - Rejects input longer than MAX_RAW_LENGTH (1024 chars)\n   - Applies Unicode NFKD normalisation, drops combining marks\n   - Trims, lowercases, replaces non-alphanumeric chars with hyphens\n   - Collapses multiple hyphens, strips leading/trailing hyphens\n   - Rejects empty result\n   - Rejects result longer than MAX_ID_LENGTH (64 chars)\n\n3. **Alias resolution** (line 212): `applyAlias` is called which:\n   - Looks up the id in the alias map\n   - Normalises the alias target\n   - Rejects alias chains/loops (single-hop rule)\n\n4. **Token binding guard** (lines 217-224): If `authenticatedAgentId` is present, the resolved actor_id must match the canonical form of the token-bound id (impersonation check).\n   \n5. **Token allowlist guard** (lines 227-232): When `allowedAgentIds` is configured, the resolved actor_id must be in the allowlist.\n\n6. **Reserved namespace guard** (line 234): `assertRoleMayUseId` enforces that `system-*` ids require role \"system\", `dashboard-*` ids require role \"admin\", and the `cli` id cannot be used by agents.\n\nLet me verify I've captured all the guards correctly.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/caller-identity.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 6,
+    "text": "Here is the complete trace of caller-identity canonicalisation at the MCP boundary.\n\n---\n\n## 1. Where canonicalisation happens at the MCP boundary\n\nThe canonicalisation entry point is the **`scopeAgentArgs`** function in **`packages/mcp-server/src/mcp/visibility.ts`** (lines 22–44). This is the chokepoint called by every MCP tool handler (`remember`, `recall`, `flag-memory`) before any store operation. It strips the `admin` field from args and, for agent-role calls, resolves the `agent_id` to a single canonical `actor_id`.\n\n```typescript\n// packages/mcp-server/src/mcp/visibility.ts:36-42\nconst resolved = resolveCaller({\n  role: \"agent\",\n  rawAgentId: typeof args.agent_id === \"string\" ? args.agent_id : undefined,\n  authenticatedAgentId: context.agentId,\n  allowMissingDuringMigration: true,\n});\nscoped.agent_id = resolved.actor_id;\n```\n\n---\n\n## 2. The single resolver it calls\n\n**`resolveCaller`** in **`packages/core/src/caller-identity.ts`** (lines 197–246). This is the pure, I/O-free resolver shared across all trust boundaries (MCP, CLI, dashboard, scheduler).\n\n---\n\n## 3. Every internal guard `resolveCaller` applies before returning an `actor_id`\n\nWorking in execution order through `resolveCaller`:\n\n### Guard 1 — Missing-identity gate (lines 205–210)\nIf none of the three identity sources (`injectedAgentId`, `rawAgentId`, `authenticatedAgentId`) supplies a non-blank value via `firstSupplied`/`hasValue` (lines 171–177), the resolver either:\n- Returns the legacy sentinel `DEFAULT_AGENT_ID` (`\"unknown-agent\"`) if `allowMissingDuringMigration` is `true`, or\n- Throws `\"caller identity is required (no injected, request, or token-bound id)\"`\n\n### Guard 2 — Raw-length rejection inside `normaliseCallerId` (lines 87–89)\nBefore any Unicode processing, rejects input longer than `MAX_RAW_LENGTH` (1024 chars) with `\"agent_id is too long (>1024 chars before normalisation)\"`.\n\n### Guard 3 — Canonical-form normalisation inside `normaliseCallerId` (lines 91–104)\nApplies the full normalisation pipeline:\n- Unicode NFKD decomposition + strip combining marks\n- Trim, lowercase\n- Replace any non-`[a-z0-9]` run with a single hyphen\n- Collapse multiple hyphens, strip leading/trailing hyphens\n- **Empty-result guard** (line 100): throws `\"agent_id normalises to an empty value\"`\n- **Post-normalisation length guard** (lines 101–103): throws `\"agent_id is too long after normalisation (>64 chars)\"`\n\n### Guard 4 — Alias single-hop rule inside `applyAlias` (lines 134–149)\nIf the normalised id is a key in the alias map:\n- Normalises the alias target via `normaliseCallerId`\n- Self-alias is a no-op (line 139)\n- **Chain/loop rejection** (lines 143–147): if the canonical target is itself an alias key, throws `\"alias chain not allowed: ... (flatten the alias map)\"`\n\n### Guard 5 — Token-binding impersonation check (lines 217–224)\nIf `authenticatedAgentId` is present (token mapped to a specific agent), the resolved `actorId` must equal the canonical form of the token-bound id. Otherwise throws:\n`\"caller id \\\"...\\\" does not match token-bound id \\\"...\\\" (possible impersonation)\"`\n\n### Guard 6 — Token-allowlist check (lines 227–232)\nIf `allowedAgentIds` is a non-empty array, the resolved `actorId` must be in the canonicalised allowlist set. Otherwise throws:\n`\"caller id \\\"...\\\" is not in the token allowlist\"`\n\n### Guard 7 — Reserved-namespace role gate via `assertRoleMayUseId` (lines 152–168, called at line 234)\nThree sub-guards:\n- **`system-*` prefix**: only `role === \"system\"` may use it; otherwise throws `\"reserved id \\\"...\\\" is only valid for system actors\"`\n- **`dashboard-*` prefix**: only `role === \"admin\"` may use it; otherwise throws `\"reserved id \\\"...\\\" is only valid for dashboard/admin actors\"`\n- **`cli` id**: `role === \"agent\"` may not use it; throws `\"reserved id \\\"cli\\\" is not valid for ordinary agents\"`\n\n---\n\nOnly after all seven guards pass does `resolveCaller` construct and return the `ResolvedCaller` object with the final `actor_id` (lines 238–245).",
+    "reasoning": "Now I have the complete picture. Let me provide a thorough answer.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

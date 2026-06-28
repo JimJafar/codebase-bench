@@ -1,0 +1,75 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about a TypeScript monorepo and wants to know:\n1. What type represents an archived memory (tombstone) in the curator's evidence bundle\n2. What source record does it derive from\n3. Which function maps source to emitted item while guaranteeing the deleted body is never exposed\n\nLet me start by exploring the codebase to understand its structure and find relevant files related to \"curator\", \"evidence bundle\", \"tombstone\", \"archived memory\", etc.\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "."
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "tombstone"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "evidence.*bundle|EvidenceBundle"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "Good, I'm finding relevant information. Let me look at the key files:\n1. `packages/core/src/grooming-evidence.ts` - seems to define `MemoryEvidenceBundle` and `TombstoneItem`\n2. `packages/core/src/grooming-source-vault.ts` - seems to handle tombstones from the vault\n\nLet me read these files to understand the types and functions involved.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-evidence.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-source-vault.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "Now I have all the information needed. Let me verify the exact type definitions and the mapping function:\n\n",
+    "reasoning": "Now I have a clear picture. Let me summarize the findings:\n\n1. **Type representing an archived memory (tombstone) in the curator's evidence bundle**: `TombstoneItem` defined in `packages/core/src/grooming-evidence.ts` (lines 115-125)\n\n2. **Source record it derives from**: `GroomingTombstoneRecord` defined in `packages/core/src/grooming-evidence.ts` (lines 61-68)\n\n3. **Function that maps source to emitted item while guaranteeing the deleted body is never exposed**: `toTombstone` function in `packages/core/src/grooming-evidence.ts` (lines 207-221)\n\nLet me verify the key details about `toTombstone`:\n- It takes `GroomingTombstoneRecord` (which has `body`) and produces `TombstoneItem` (which does NOT have `body`)\n- The comment explicitly says: \"The body is fingerprinted (via the shared redact-then-fingerprint contract) but NEVER emitted, so deleted content is not re-exposed (§9.1).\"\n- It uses `curationContentFingerprint(rec.title, rec.body)` to create a fingerprint from the body, but the body itself is not included in the returned `TombstoneItem`\n\nThis is exactly what the question is asking about. Let me provide a thorough answer.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "export interface TombstoneItem"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "export interface GroomingTombstoneRecord"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "Based on the codebase investigation, here are the answers to all three parts of your question:\n\n---\n\n### 1. Type representing an archived memory (tombstone) in the evidence bundle\n\n**`TombstoneItem`** in `packages/core/src/grooming-evidence.ts` (lines 115–125):\n\n```typescript\nexport interface TombstoneItem {\n  id: string;\n  title: string; // redacted\n  agentId: string | null;\n  archivedAt: string;\n  archiveReason: string | null;\n  /** sha256 of the normalized, redacted title+body — the resurrection key (§9.1). */\n  contentFingerprint: string;\n  /** Normalized, redacted title — the secondary resurrection key (§10.3). */\n  normalizedTitle: string;\n}\n```\n\nThis type lives inside the `MemoryEvidenceBundle` (line 131: `tombstones: TombstoneItem[]`). Critically, it has **no `body` field** — only metadata plus two fingerprint-derived resurrection keys.\n\n---\n\n### 2. Source record it derives from\n\n**`GroomingTombstoneRecord`** in `packages/core/src/grooming-evidence.ts` (lines 61–68):\n\n```typescript\nexport interface GroomingTombstoneRecord {\n  id: string;\n  title: string;\n  body: string;\n  agentId: string | null;\n  archivedAt: string;\n  archiveReason: string | null;\n}\n```\n\nThis is the backend-neutral record returned by `GroomingMemorySource.selectTombstones()` (line 86). The vault implementation in `packages/core/src/grooming-source-vault.ts` maps raw `Memory` documents to this via `toTombstoneRecord()` (lines 60–69), which reads the full `body` from storage.\n\n---\n\n### 3. Function that maps source → emitted item while guaranteeing the deleted body is never exposed\n\n**`toTombstone`** in `packages/core/src/grooming-evidence.ts` (lines 207–221):\n\n```typescript\nfunction toTombstone(rec: GroomingTombstoneRecord, stats: GatherStats): TombstoneItem {\n  // The body is fingerprinted (via the shared redact-then-fingerprint contract)\n  // but NEVER emitted, so deleted content is not re-exposed (§9.1). Only the\n  // emitted title is redacted here for display + the redaction tally.\n  const redactedTitle = redact(rec.title, stats);\n  return {\n    id: rec.id,\n    title: redactedTitle,\n    agentId: rec.agentId,\n    archivedAt: rec.archivedAt,\n    archiveReason: rec.archiveReason,\n    contentFingerprint: curationContentFingerprint(rec.title, rec.body),\n    normalizedTitle: curationNormalizedTitle(rec.title),\n  };\n}\n```\n\nThis function is called from `gatherMemoryEvidence()` at line 180:\n```typescript\ntombstones: tombstonesTaken.map((rec) => toTombstone(rec, stats)),\n```\n\n**How it guarantees the body is never exposed:**\n- The `body` from `GroomingTombstoneRecord` is consumed only by `curationContentFingerprint(rec.title, rec.body)` to produce a SHA-256 hash (`contentFingerprint`).\n- The `body` is **never assigned** to any field in the returned `TombstoneItem`.\n- The inline comment explicitly documents this invariant: *\"The body is fingerprinted... but NEVER emitted, so deleted content is not re-exposed (§9.1).\"*",
+    "reasoning": "I have all the information I need. Let me provide a comprehensive answer.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

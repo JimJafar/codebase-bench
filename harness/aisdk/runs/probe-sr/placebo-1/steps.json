@@ -1,0 +1,586 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/corpus-index.ts"
+        }
+      },
+      {
+        "name": "idx_symbol_query",
+        "input": {
+          "query": "searchReferences"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "searchReferences"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "Let me examine the files that import or reference this function to understand the context better:\n\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/index.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/librarian-store.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/tests/store/corpus-index.test.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "Now I have a clear picture. The function `searchReferences` defined in `packages/core/src/store/corpus-index.ts` is referenced in:\n\n1. **Definition**: `packages/core/src/store/corpus-index.ts:161`\n2. **Re-export**: `packages/core/src/index.ts:463`\n3. **Import with alias**: `packages/core/src/store/librarian-store.ts:20` (imports as `searchVaultReferences`)\n4. **Test imports and usages**: `packages/core/tests/store/reference-search.test.ts` and `packages/core/tests/store/corpus-index.test.ts`\n\nLet me make all the necessary changes:\n\n",
+    "toolCalls": [
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/src/store/corpus-index.ts",
+          "old_string": "export async function searchReferences(",
+          "new_string": "export async function searchReferences2("
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/src/index.ts",
+          "old_string": " searchReferences,\n} from \"./store/corpus-index.js\";",
+          "new_string": " searchReferences2,\n} from \"./store/corpus-index.js\";"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/src/store/librarian-store.ts",
+          "old_string": " searchReferences as searchVaultReferences,",
+          "new_string": " searchReferences2 as searchVaultReferences,"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": " searchReferences,\n} from \"@librarian/core\";",
+          "new_string": " searchReferences2,\n} from \"@librarian/core\";"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/corpus-index.test.ts",
+          "old_string": " searchReferences,\n} from \"@librarian/core\";",
+          "new_string": " searchReferences2,\n} from \"@librarian/core\";"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "Now I need to update all the usages of `searchReferences` in the test files:\n\n",
+    "toolCalls": [
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "describe(\"searchReferences (chunked, cache-backed)\", () => {",
+          "new_string": "describe(\"searchReferences2 (chunked, cache-backed)\", () => {"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   const hits = await searchReferences(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"piano tuning\",\n    );",
+          "new_string": "   const hits = await searchReferences2(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"piano tuning\",\n    );"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   const hits = await searchReferences(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"gentle coding\",\n    );",
+          "new_string": "   const hits = await searchReferences2(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"gentle coding\",\n    );"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   const hits = await searchReferences(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"zebra fact\",\n    );",
+          "new_string": "   const hits = await searchReferences2(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"zebra fact\",\n    );"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   const hits = await searchReferences(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"zanzibar quorum lighthouse keepers\",\n    );",
+          "new_string": "   const hits = await searchReferences2(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"zanzibar quorum lighthouse keepers\",\n    );"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   await searchReferences(vault, boot1.embedder, \"alpha particles\", { cache: cache1 });",
+          "new_string": "   await searchReferences2(vault, boot1.embedder, \"alpha particles\", { cache: cache1 });"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   const hits = await searchReferences(vault, boot2.embedder, \"alpha particles\", {\n      cache: cache2,\n    });",
+          "new_string": "   const hits = await searchReferences2(vault, boot2.embedder, \"alpha particles\", {\n      cache: cache2,\n    });"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   await searchReferences(vault, boot1.embedder, \"content\", { cache: cache1 });",
+          "new_string": "   await searchReferences2(vault, boot1.embedder, \"content\", { cache: cache1 });"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   await searchReferences(vault, boot2.embedder, \"content\", { cache: cache2 });",
+          "new_string": "   await searchReferences2(vault, boot2.embedder, \"content\", { cache: cache2 });"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   await searchReferences(vault, embedder, \"stays\", { cache });\n\n    fs.rmSync(path.join(dataDir, \"vault\", \"references\", \"gone.md\"));\n    await searchReferences(vault, embedder, \"stays\", { cache });",
+          "new_string": "   await searchReferences2(vault, embedder, \"stays\", { cache });\n\n    fs.rmSync(path.join(dataDir, \"vault\", \"references\", \"gone.md\"));\n    await searchReferences2(vault, embedder, \"stays\", { cache });"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   const hits = await searchReferences(createVault({ dataDir }), embedder, \"searchable words\");",
+          "new_string": "   const hits = await searchReferences2(createVault({ dataDir }), embedder, \"searchable words\");"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   expect(await searchReferences(createVault({ dataDir }), embedder, \"anything\")).toEqual([]);",
+          "new_string": "   expect(await searchReferences2(createVault({ dataDir }), embedder, \"anything\")).toEqual([]);"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 5,
+    "text": "Now let me update the usages in `corpus-index.test.ts`:\n\n",
+    "toolCalls": [
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/corpus-index.test.ts",
+          "old_string": " it(\"references/ are retrievable only via searchReferences, never recall\", async () => {",
+          "new_string": " it(\"references/ are retrievable only via searchReferences2, never recall\", async () => {"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/corpus-index.test.ts",
+          "old_string": "  const refs = await searchReferences(vault, createHashEmbedder(), \"piano regulation voicing\");",
+          "new_string": "  const refs = await searchReferences2(vault, createHashEmbedder(), \"piano regulation voicing\");"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/corpus-index.test.ts",
+          "old_string": "  expect(await searchReferences(vault, createHashEmbedder(), \"anything\")).toEqual([]);",
+          "new_string": "  expect(await searchReferences2(vault, createHashEmbedder(), \"anything\")).toEqual([]);"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 6,
+    "text": "Let me verify the changes are complete by checking the modified files:\n\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "searchReferences[^2]",
+          "path": "packages/core"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "searchReferences2",
+          "path": "packages/core"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 7,
+    "text": "It seems some edits didn't apply correctly. Let me check the current state of the files:\n\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/tests/store/corpus-index.test.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 8,
+    "text": "I see there are still many occurrences that need to be updated. Let me fix all remaining usages:\n\n",
+    "toolCalls": [
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "describe(\"searchReferences (chunked, cache-backed)\", () => {",
+          "new_string": "describe(\"searchReferences2 (chunked, cache-backed)\", () => {"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   const hits = await searchReferences(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"piano tuning\",\n    );",
+          "new_string": "   const hits = await searchReferences2(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"piano tuning\",\n    );"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   const hits = await searchReferences(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"gentle coding\",\n    );",
+          "new_string": "   const hits = await searchReferences2(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"gentle coding\",\n    );"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   const hits = await searchReferences(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"zebra fact\",\n    );",
+          "new_string": "   const hits = await searchReferences2(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"zebra fact\",\n    );"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   const hits = await searchReferences(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"zanzibar quorum lighthouse keepers\",\n    );",
+          "new_string": "   const hits = await searchReferences2(\n      createVault({ dataDir }),\n      createHashEmbedder(),\n      \"zanzibar quorum lighthouse keepers\",\n    );"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   await searchReferences(vault, boot1.embedder, \"alpha particles\", { cache: cache1 });",
+          "new_string": "   await searchReferences2(vault, boot1.embedder, \"alpha particles\", { cache: cache1 });"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   const hits = await searchReferences(vault, boot2.embedder, \"alpha particles\", {\n      cache: cache2,\n    });",
+          "new_string": "   const hits = await searchReferences2(vault, boot2.embedder, \"alpha particles\", {\n      cache: cache2,\n    });"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   await searchReferences(vault, boot1.embedder, \"content\", { cache: cache1 });",
+          "new_string": "   await searchReferences2(vault, boot1.embedder, \"content\", { cache: cache1 });"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   await searchReferences(vault, boot2.embedder, \"content\", { cache: cache2 });",
+          "new_string": "   await searchReferences2(vault, boot2.embedder, \"content\", { cache: cache2 });"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   await searchReferences(vault, embedder, \"stays\", { cache });\n\n    fs.rmSync(path.join(dataDir, \"vault\", \"references\", \"gone.md\"));\n    await searchReferences(vault, embedder, \"stays\", { cache });",
+          "new_string": "   await searchReferences2(vault, embedder, \"stays\", { cache });\n\n    fs.rmSync(path.join(dataDir, \"vault\", \"references\", \"gone.md\"));\n    await searchReferences2(vault, embedder, \"stays\", { cache });"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "   const hits = await searchReferences(createVault({ dataDir }), embedder, \"searchable words\");",
+          "new_string": "   const hits = await searchReferences2(createVault({ dataDir }), embedder, \"searchable words\");"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 9,
+    "text": "",
+    "toolCalls": [
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/corpus-index.test.ts",
+          "old_string": "it(\"references/ are retrievable only via searchReferences, never recall\", async () => {",
+          "new_string": "it(\"references/ are retrievable only via searchReferences2, never recall\", async () => {"
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/corpus-index.test.ts",
+          "old_string": " const refs = await searchReferences(vault, createHashEmbedder(), \"piano regulation voicing\");",
+          "new_string": " const refs = await searchReferences2(vault, createHashEmbedder(), \"piano regulation voicing\");"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 10,
+    "text": "Let me verify all changes are complete:\n\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "searchReferences[^2]",
+          "path": "packages/core"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 11,
+    "text": "The edits don't seem to be persisting. Let me re-read the files to check the current state:\n\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 12,
+    "text": "I see the issue - my edits aren't matching exactly. Let me use `replace_all` to replace all occurrences of `searchReferences` with `searchReferences2` in the test files:\n\n",
+    "toolCalls": [
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "searchReferences",
+          "new_string": "searchReferences2",
+          "replace_all": true
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/corpus-index.test.ts",
+          "old_string": "searchReferences",
+          "new_string": "searchReferences2",
+          "replace_all": true
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 13,
+    "text": "Let me verify the changes are complete:\n\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "searchReferences[^2]",
+          "path": "packages/core"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "searchReferences2",
+          "path": "packages/core"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 14,
+    "text": "I see the issue - some occurrences got double-renamed to `searchReferences22`. Let me fix those:\n\n",
+    "toolCalls": [
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/corpus-index.test.ts",
+          "old_string": "searchReferences22",
+          "new_string": "searchReferences2",
+          "replace_all": true
+        }
+      },
+      {
+        "name": "edit_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts",
+          "old_string": "searchReferences22",
+          "new_string": "searchReferences2",
+          "replace_all": true
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 15,
+    "text": "Let me verify the changes are complete:\n\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "searchReferences[^2]",
+          "path": "packages/core"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "searchReferences22",
+          "path": "packages/core"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 16,
+    "text": "The remaining `searchReferences` occurrences in `librarian-store.ts` are the interface method declaration and its implementation - these are NOT the function from `corpus-index.ts`. They are a different `searchReferences` method on the `LibrarianStore` interface.\n\nLet me verify the final state of all changed files:\n\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/corpus-index.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/index.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/librarian-store.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 17,
+    "text": "Let me verify the test files are correct:\n\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/tests/store/reference-search.test.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/tests/store/corpus-index.test.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 18,
+    "text": "All changes are complete. Let me do a final verification to confirm everything is correct:\n\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "searchReferences2"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 19,
+    "text": "The rename is complete. Here's a summary of all changes made:\n\n**Files modified:**\n\n1. **`packages/core/src/store/corpus-index.ts`** (line 161):\n   - Renamed function definition from `searchReferences` to `searchReferences2`\n\n2. **`packages/core/src/index.ts`** (line 463):\n   - Updated re-export from `searchReferences` to `searchReferences2`\n\n3. **`packages/core/src/store/librarian-store.ts`** (line 20):\n   - Updated import with alias: `searchReferences2 as searchVaultReferences` (alias preserved as requested)\n\n4. **`packages/core/tests/store/reference-search.test.ts`**:\n   - Updated import (line 18)\n   - Updated describe block name (line 60)\n   - Updated all 12 function call sites\n\n5. **`packages/core/tests/store/corpus-index.test.ts`**:\n   - Updated import (line 15)\n   - Updated comment (line 4)\n   - Updated test name (line 88)\n   - Updated 2 function call sites (lines 95, 148)\n\n**Unchanged (as requested):**\n- The `LibrarianStore` interface method `searchReferences` (line 84) and its implementation (line 344) - these are unrelated to the function from `corpus-index.ts`\n- The tRPC procedure `vault.searchReferences`\n- The MCP tool `searchReferences`\n- The dashboard action `searchReferencesAction`",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

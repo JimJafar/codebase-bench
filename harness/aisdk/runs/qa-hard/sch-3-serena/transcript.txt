@@ -1,0 +1,56 @@
+I now have a complete picture. Let me provide the answer.
+
+---
+
+## Answer
+
+### 1. Canonical Persisted Shape Schema
+
+**`MemorySchema`** in `packages/core/src/schemas/memory.ts` (lines 33–52)
+
+This is the canonical Zod schema defining the memory's persisted shape. It is documented in its header comment as:
+> "Memory schema — the canonical shape of a memory document (frontmatter + body) as the markdown store reads and writes it."
+
+### 2. Vault Ingestion Schema and Parse Function
+
+**`MemoryFrontmatterSchema`** in `packages/core/src/store/markdown/memory-doc.ts` (lines 21–47)
+
+This is the different Zod schema that actually parses a memory document on the way in from the markdown vault. It is used by the parse function:
+
+**`parseMemoryDocument`** in `packages/core/src/store/markdown/memory-doc.ts` (lines 72–83)
+
+```typescript
+export function parseMemoryDocument(raw: string): Memory {
+  const { data, content } = matter(raw);
+  const result = MemoryFrontmatterSchema.safeParse(coerceDates(data));
+  // ...
+  return { ...result.data, body: content.trim() };
+}
+```
+
+---
+
+### 3. Discrepancy Explanation: `flags` and `curator_note`
+
+#### `flags` field
+
+| Schema | Definition |
+|--------|-----------|
+| **`MemorySchema`** (canonical) | **Does not have a `flags` field at all** |
+| **`MemoryFrontmatterSchema`** (vault parser) | `flags: z.array(z.object({ agent_id, reason, created_at })).default([])` |
+
+The canonical `MemorySchema` in `schemas/memory.ts` simply omits `flags` entirely. The vault-parsing `MemoryFrontmatterSchema` includes it as an array of flag objects with a `.default([])` so that older docs written before the flag feature still parse correctly.
+
+This divergence is explicitly acknowledged in the store type contract (`packages/core/src/store/memory-types.ts`, lines 9–12):
+> "It deliberately does NOT equal the Zod-derived `Memory` from @librarian/core/schemas — the two have diverged: **the store type carries `flags`, the schema does not**"
+
+#### `curator_note` field
+
+| Schema | Definition |
+|--------|-----------|
+| **`MemorySchema`** (canonical) | `curator_note: CuratorNoteSchema.nullable().optional()` — a **structured** schema with known optional keys (`text`, `supersedes`, `run_id`, `operation_id`, `source`, `proposed_action`, `rationale`) |
+| **`MemoryFrontmatterSchema`** (vault parser) | `curator_note: z.record(z.string(), z.unknown()).nullable()` — a **free-form** key-value map |
+
+The canonical schema uses `CuratorNoteSchema` (lines 10–30 of `schemas/memory.ts`) which defines a typed, structured object with specific optional string fields. The vault-parsing schema treats `curator_note` as an untyped `Record<string, unknown>` — a free-form dictionary.
+
+This is intentional: the markdown store persists `curator_note` as a free-form record (as noted in the `CuratorNoteSchema` comment on line 22: *"These already round-trip through the markdown store, which persists curator_note as a free-form record"*). The vault parser accepts any shape to tolerate legacy or ad-hoc data, while the canonical schema provides the typed contract for the application layer.

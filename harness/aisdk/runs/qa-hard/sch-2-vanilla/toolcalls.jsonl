@@ -1,0 +1,12 @@
+{"t":1782665346906,"tool":"list_dir","path":"."}
+{"t":1782665346913,"tool":"grep","pattern":"MCP"}
+{"t":1782665357431,"tool":"list_dir","path":"packages"}
+{"t":1782665359565,"tool":"list_dir","path":"packages/mcp-server"}
+{"t":1782665359571,"tool":"grep","pattern":"caller.*identity|canonicali[sz]"}
+{"t":1782665362059,"tool":"read_file","path":"packages/mcp-server/src/mcp/dispatch.ts"}
+{"t":1782665362060,"tool":"read_file","path":"packages/mcp-server/tests/mcp/caller-resolution.mcp.test.ts"}
+{"t":1782665368490,"tool":"grep","pattern":"resolveCaller|scopeAgentArgs"}
+{"t":1782665373166,"tool":"read_file","path":"packages/mcp-server/src/mcp/visibility.ts"}
+{"t":1782665373166,"tool":"read_file","path":"packages/core/src/caller-identity.ts"}
+{"t":1782665379420,"tool":"read_file","path":"packages/core/tests/caller-identity.test.ts"}
+{"t":1782665385914,"tool":"read_file","path":"packages/mcp-server/src/mcp/tools/remember.ts"}

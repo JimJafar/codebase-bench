@@ -1,0 +1,63 @@
+Here is the complete trace of caller-identity canonicalisation at the MCP boundary.
+
+---
+
+## Where canonicalisation happens at the MCP boundary
+
+The canonicalisation occurs in **`scopeAgentArgs`** in `packages/mcp-server/src/mcp/visibility.ts` (lines 22–44). This function is the chokepoint called by every MCP tool handler (`remember`, `recall`, `flag-memory`, etc.) at the start of processing. It strips the `admin` flag from caller input and, for agent-role calls, resolves the `agent_id` to a single canonical `actor_id`.
+
+The request flows through the MCP boundary as follows:
+
+1. **HTTP**: `authenticateMcp()` in `packages/mcp-server/src/http/auth.ts` extracts the bearer token and resolves `{ role, agentId }` (the token-bound `agentId` becomes `context.agentId`).
+2. **Stdio**: `packages/mcp-server/src/bin/stdio.ts` reads `LIBRARIAN_STDIO_AGENT_ID` from the environment into `context.agentId`.
+3. **Dispatch**: `dispatchMcp()` in `packages/mcp-server/src/mcp/dispatch.ts` wraps the context into a `ToolContext` and routes to the tool handler.
+4. **Tool handler**: Each tool (e.g., `remember` in `packages/mcp-server/src/mcp/tools/remember.ts`) calls `scopeAgentArgs(args, context)`.
+5. **`scopeAgentArgs`**: Calls the single resolver `resolveCaller` with the request-body `agent_id` as `rawAgentId` and the token-bound `context.agentId` as `authenticatedAgentId`.
+
+---
+
+## The single resolver it calls
+
+**`resolveCaller`** in `packages/core/src/caller-identity.ts` (lines 197–246).
+
+This is the pure, I/O-free resolver that every trust boundary (MCP, CLI, dashboard, scheduler) calls exactly once. It takes three identity sources with explicit precedence:
+- `injectedAgentId` (highest trust — trusted wrapper/transport)
+- `rawAgentId` (lowest trust — untrusted request body)
+- `authenticatedAgentId` (token-bound id)
+
+---
+
+## Every internal guard `resolveCaller` applies before returning `actor_id`
+
+The resolver applies **seven distinct guards**, in order:
+
+### 1. Raw input length guard (in `normaliseCallerId`, line 87–89)
+Rejects any raw id exceeding `MAX_RAW_LENGTH` (1024 chars) before any Unicode processing.
+
+### 2. Empty-after-normalisation guard (in `normaliseCallerId`, line 100)
+Throws if the normalised value is empty (e.g., input was only whitespace/punctuation).
+
+### 3. Output length guard (in `normaliseCallerId`, line 101–103)
+Rejects any normalised id exceeding `MAX_ID_LENGTH` (64 chars).
+
+### 4. Alias chain/loop guard (in `applyAlias`, lines 143–147)
+Rejects alias chains (a→b→c) and loops (a→b→a) by checking whether the alias target is itself a key in the alias map. Only single-hop aliases are permitted.
+
+### 5. Missing-identity guard (in `resolveCaller`, lines 205–210)
+If no identity source is supplied (`candidate === undefined`), throws unless `allowMissingDuringMigration` is set, in which case it returns the legacy `unknown-agent` sentinel.
+
+### 6. Token binding guard (in `resolveCaller`, lines 217–224)
+If `authenticatedAgentId` is present (a token mapped to a specific agent), the resolved `actor_id` must match the token-bound id after normalisation and aliasing. Mismatch throws with an impersonation error.
+
+### 7. Token allowlist guard (in `resolveCaller`, lines 227–232)
+If `allowedAgentIds` is provided and non-empty, the resolved `actor_id` must be in the allowlist (after normalising each allowlist entry).
+
+### 8. Reserved namespace guard (in `assertRoleMayUseId`, lines 152–168)
+Three sub-guards enforced by role:
+- **`system-*` prefix**: Only valid for `role: "system"` callers.
+- **`dashboard-*` prefix**: Only valid for `role: "admin"` callers.
+- **`cli` id**: Not valid for `role: "agent"` callers.
+
+---
+
+After all guards pass, `resolveCaller` returns a `ResolvedCaller` object with the canonical `actor_id` (and optional provenance fields `raw_id`, `injected_id`, `authenticated_id`, `alias_applied`).

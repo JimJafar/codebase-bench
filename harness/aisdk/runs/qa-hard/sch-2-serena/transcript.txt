@@ -1,0 +1,71 @@
+Here is the complete trace of caller-identity canonicalisation at the MCP boundary.
+
+---
+
+## 1. Where canonicalisation happens at the MCP boundary
+
+The canonicalisation entry point is the **`scopeAgentArgs`** function in **`packages/mcp-server/src/mcp/visibility.ts`** (lines 22–44). This is the chokepoint called by every MCP tool handler (`remember`, `recall`, `flag-memory`) before any store operation. It strips the `admin` field from args and, for agent-role calls, resolves the `agent_id` to a single canonical `actor_id`.
+
+```typescript
+// packages/mcp-server/src/mcp/visibility.ts:36-42
+const resolved = resolveCaller({
+  role: "agent",
+  rawAgentId: typeof args.agent_id === "string" ? args.agent_id : undefined,
+  authenticatedAgentId: context.agentId,
+  allowMissingDuringMigration: true,
+});
+scoped.agent_id = resolved.actor_id;
+```
+
+---
+
+## 2. The single resolver it calls
+
+**`resolveCaller`** in **`packages/core/src/caller-identity.ts`** (lines 197–246). This is the pure, I/O-free resolver shared across all trust boundaries (MCP, CLI, dashboard, scheduler).
+
+---
+
+## 3. Every internal guard `resolveCaller` applies before returning an `actor_id`
+
+Working in execution order through `resolveCaller`:
+
+### Guard 1 — Missing-identity gate (lines 205–210)
+If none of the three identity sources (`injectedAgentId`, `rawAgentId`, `authenticatedAgentId`) supplies a non-blank value via `firstSupplied`/`hasValue` (lines 171–177), the resolver either:
+- Returns the legacy sentinel `DEFAULT_AGENT_ID` (`"unknown-agent"`) if `allowMissingDuringMigration` is `true`, or
+- Throws `"caller identity is required (no injected, request, or token-bound id)"`
+
+### Guard 2 — Raw-length rejection inside `normaliseCallerId` (lines 87–89)
+Before any Unicode processing, rejects input longer than `MAX_RAW_LENGTH` (1024 chars) with `"agent_id is too long (>1024 chars before normalisation)"`.
+
+### Guard 3 — Canonical-form normalisation inside `normaliseCallerId` (lines 91–104)
+Applies the full normalisation pipeline:
+- Unicode NFKD decomposition + strip combining marks
+- Trim, lowercase
+- Replace any non-`[a-z0-9]` run with a single hyphen
+- Collapse multiple hyphens, strip leading/trailing hyphens
+- **Empty-result guard** (line 100): throws `"agent_id normalises to an empty value"`
+- **Post-normalisation length guard** (lines 101–103): throws `"agent_id is too long after normalisation (>64 chars)"`
+
+### Guard 4 — Alias single-hop rule inside `applyAlias` (lines 134–149)
+If the normalised id is a key in the alias map:
+- Normalises the alias target via `normaliseCallerId`
+- Self-alias is a no-op (line 139)
+- **Chain/loop rejection** (lines 143–147): if the canonical target is itself an alias key, throws `"alias chain not allowed: ... (flatten the alias map)"`
+
+### Guard 5 — Token-binding impersonation check (lines 217–224)
+If `authenticatedAgentId` is present (token mapped to a specific agent), the resolved `actorId` must equal the canonical form of the token-bound id. Otherwise throws:
+`"caller id \"...\" does not match token-bound id \"...\" (possible impersonation)"`
+
+### Guard 6 — Token-allowlist check (lines 227–232)
+If `allowedAgentIds` is a non-empty array, the resolved `actorId` must be in the canonicalised allowlist set. Otherwise throws:
+`"caller id \"...\" is not in the token allowlist"`
+
+### Guard 7 — Reserved-namespace role gate via `assertRoleMayUseId` (lines 152–168, called at line 234)
+Three sub-guards:
+- **`system-*` prefix**: only `role === "system"` may use it; otherwise throws `"reserved id \"...\" is only valid for system actors"`
+- **`dashboard-*` prefix**: only `role === "admin"` may use it; otherwise throws `"reserved id \"...\" is only valid for dashboard/admin actors"`
+- **`cli` id**: `role === "agent"` may not use it; throws `"reserved id \"cli\" is not valid for ordinary agents"`
+
+---
+
+Only after all seven guards pass does `resolveCaller` construct and return the `ResolvedCaller` object with the final `actor_id` (lines 238–245).

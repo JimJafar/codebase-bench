@@ -1,0 +1,137 @@
+Now I have a complete picture. Here is the full trace of the guarded whole-vault restore:
+
+---
+
+## Guarded Whole-Vault Restore: Complete Trace
+
+### Entry Point
+
+The flow starts at the tRPC mutation `activity.restoreVault` in [`packages/mcp-server/src/trpc/activity.ts`](packages/mcp-server/src/trpc/activity.ts), which is an `adminProcedure` (admin-only). The dashboard action in [`apps/dashboard/app/vault/activity/actions.ts`](apps/dashboard/app/vault/activity/actions.ts) forwards the typed confirmation phrase verbatim.
+
+---
+
+### Phase 1: Guards / Concurrency Locks (pre-sequence)
+
+**File:** [`packages/core/src/store/vault-restore.ts`](packages/core/src/store/vault-restore.ts), function `restoreVaultToCommit()`
+
+Three gates are checked **before** any mutation:
+
+1. **Typed confirmation gate** (tRPC layer, line 97 of `activity.ts`): The admin must type exactly `"RESTORE"` (constant `RESTORE_CONFIRMATION_PHRASE`). Wrong phrase → `BAD_REQUEST`.
+
+2. **Process-wide restore lock** (line 87 of `vault-restore.ts`): A module-level boolean `restoreInFlight` (line 74) prevents concurrent restores. If already true, or if `isCuratorPausedForRestore()` returns true, throws `VaultRestoreInProgressError`.
+
+3. **Curation run in-flight check** (line 92): `deps.hasRunningCurationRun()` checks both grooming and intake run stores for any record with `status: "running"`. If found, throws `CurationRunInFlightError`.
+
+4. **Commit existence check** (line 97): `deps.history.commitExists(hash)` validates the target hash via `git cat-file -e <hash>^{commit}`. Unknown hash → `VaultRestoreUnknownCommitError`.
+
+---
+
+### Phase 2: Pause the Curator
+
+**File:** [`packages/core/src/curator-pause.ts`](packages/core/src/curator-pause.ts), function `pauseCuratorForRestore()`
+
+Two signals are set (line 35-38):
+
+1. **In-process flag**: `pausedInProcess = true` (module-level boolean, line 32) — fast path for the same process.
+
+2. **Cross-process settings stamp**: `store.setSetting("curator.paused_for_restore_at", now.toISOString())` — visible to other processes sharing the data dir. This is TTL-bounded at **15 minutes** (`CURATOR_PAUSE_TTL_MS`, line 29): a crash between pause and resume won't strand the curator forever.
+
+Both curator ticks check this **first thing**, before any other gate:
+- [`packages/core/src/intake-tick.ts`](packages/core/src/intake-tick.ts) line 66: `isCuratorPausedForRestore(store, options.now)` → returns `{ ran: false, reason: "paused" }`
+- [`packages/core/src/grooming-tick.ts`](packages/core/src/grooming-tick.ts) line 72: same check
+
+This outranks even the `allowDisabled` run-now override — an admin override must not race the restore.
+
+---
+
+### Phase 3: Durable Artifacts Created/Changed
+
+**File:** [`packages/core/src/store/vault-restore.ts`](packages/core/src/store/vault-restore.ts), lines 106-118
+
+Inside the `try` block, in order:
+
+#### Artifact 1: Pre-restore snapshot commit
+```typescript
+deps.git.commitAll("vault: pre-restore snapshot");
+```
+This captures any uncommitted out-of-band edits so the safety tag covers everything that existed before the restore. Subject `"vault: pre-restore snapshot"` is classified as `"system"` provenance.
+
+#### Artifact 2: Pre-restore safety tag
+```typescript
+tagName = preRestoreTagName(now);  // e.g. "pre-restore-20260612-153000"
+deps.history.tag(tagName);
+```
+Creates a lightweight git tag on the current HEAD via `git tag <name>`. This is the **safety anchor** — if the restore fails mid-sequence, the operator can find the pre-restore state by this tag name.
+
+#### Artifact 3: Tree revert (staged only)
+```typescript
+deps.history.restoreTreeTo(hash);
+```
+**File:** [`packages/core/src/store/git/git-history.ts`](packages/core/src/store/git/git-history.ts), function `restoreTreeTo()` (line 262-269):
+
+```typescript
+git(["restore", `--source=${target}`, "--staged", "--worktree", "--", "."]);
+```
+
+This uses `git restore --source=<hash> --staged --worktree -- .` which:
+- Makes the **index** and **working tree** match the target commit's tree exactly
+- **Removes** tracked files that are absent from the target (unlike `checkout`)
+- **Stages only** — does NOT create a commit, does NOT move HEAD
+
+#### Artifact 4: Restore commit (ONE new commit)
+```typescript
+const commit = deps.git.commitAll(`vault: restore to ${hash}`);
+```
+Creates a single new commit with subject `"vault: restore to <hash>"`. This is classified as `"admin"` provenance.
+
+---
+
+### Phase 4: Index Invalidation + Resume (finally block)
+
+**File:** [`packages/core/src/store/vault-restore.ts`](packages/core/src/store/vault-restore.ts), lines 128-139
+
+In the `finally` block (runs on both success and failure):
+
+1. **Index invalidation** (line 133): `deps.invalidate()` drops the disposable recall index and primer cache. On success, the index rebuilds from markdown by construction. On failure, this prevents serving stale pre-restore corpus.
+
+2. **Curator resume** (line 135): `resumeCuratorAfterRestore(deps.settings)` clears both the in-process flag and the settings stamp.
+
+3. **Lock release** (line 137): `restoreInFlight = false` — nested in its own `finally` so the lock is released even if resume fails.
+
+---
+
+### How It Avoids Rewriting Git History
+
+The key is in [`packages/core/src/store/git/git-history.ts`](packages/core/src/store/git/git-history.ts), function `restoreTreeTo()` (line 262-269):
+
+```typescript
+function restoreTreeTo(hash: string): void {
+  const target = assertCommitHash(hash);
+  git(["restore", `--source=${target}`, "--staged", "--worktree", "--", "."]);
+}
+```
+
+This uses `git restore --source=<hash>` which:
+1. **Does not move HEAD** — HEAD stays at the current commit
+2. **Does not rewrite any existing commits** — all prior commits remain intact
+3. **Only stages changes** — the caller (`restoreVaultToCommit`) then creates ONE new commit on top
+
+The result is a **linear append**: the restore is a new commit at the head of history with the message `"vault: restore to <hash>"`. All prior commits (including the pre-restore snapshot) remain in the log. The test at line 68-70 of [`packages/core/tests/store/vault-restore.test.ts`](packages/core/tests/store/vault-restore.test.ts) verifies this:
+
+```typescript
+expect(logAfter).toHaveLength(logBefore.length + 1);
+expect(logAfter.slice(1)).toEqual(logBefore); // all prior commits preserved
+```
+
+---
+
+### Summary of Durable Artifacts (in order)
+
+| # | Artifact | Type | Location |
+|---|----------|------|----------|
+| 1 | `"vault: pre-restore snapshot"` commit | git commit | HEAD before restore |
+| 2 | `pre-restore-<timestamp>` tag | git tag | Points to pre-restore HEAD |
+| 3 | Working tree + index | filesystem | Reverted to target commit's tree |
+| 4 | `"vault: restore to <hash>"` commit | git commit | New HEAD |
+| 5 | `curator.paused_for_restore_at` setting | settings.json | Written during pause, deleted on resume |
+| 6 | Recall index + primer cache | in-memory | Invalidated (rebuilt on next access) |

@@ -1,0 +1,51 @@
+{
+  "qid": "cur-5",
+  "subsystem": "curator",
+  "difficulty": "medium",
+  "recall": 0.8571,
+  "precision": 0.1765,
+  "requiredTotal": 7,
+  "citedRequiredCount": 6,
+  "citedDictCount": 34,
+  "citedRequired": [
+    "decideApplication",
+    "readApplyConfidenceThreshold",
+    "parseThreshold",
+    "DEFAULT_APPLY_CONFIDENCE_THRESHOLD",
+    "applyOperations",
+    "applyIntakeJudgment"
+  ],
+  "missed": [
+    "touchesProtected"
+  ],
+  "extraCited": [
+    "apply",
+    "APPLY_CONFIDENCE_THRESHOLD_KEY",
+    "ApplyDecision",
+    "ApplyDecisionInput",
+    "applyOp",
+    "before",
+    "complete",
+    "confidence",
+    "decision",
+    "getSetting",
+    "grooming",
+    "header",
+    "input",
+    "intake",
+    "level",
+    "lines",
+    "LlmConnectionReader",
+    "operation",
+    "operations",
+    "other",
+    "proposeOp",
+    "skipped",
+    "store",
+    "stored",
+    "target",
+    "validated",
+    "value",
+    "values"
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "qid": "ret-6",
+  "subsystem": "retrieval",
+  "difficulty": "medium",
+  "recall": 0.6667,
+  "precision": 0.1176,
+  "requiredTotal": 6,
+  "citedRequiredCount": 4,
+  "citedDictCount": 34,
+  "citedRequired": [
+    "tokenize",
+    "STOPWORDS",
+    "normalizeString",
+    "createHashEmbedder"
+  ],
+  "missed": [
+    "buildKeywordIndex",
+    "extractRelevantSection"
+  ],
+  "extraCited": [
+    "agent",
+    "candidate",
+    "cleaned",
+    "complete",
+    "detectRelated",
+    "Embedder",
+    "existing",
+    "getRelated",
+    "header",
+    "hybrid",
+    "index",
+    "keyword",
+    "memories",
+    "normalizeToken",
+    "other",
+    "overlap",
+    "present",
+    "query",
+    "queryTokens",
+    "score",
+    "searchMemories",
+    "Section",
+    "store",
+    "terms",
+    "title",
+    "token",
+    "tokens",
+    "tokensById",
+    "value",
+    "vector"
+  ]
+}

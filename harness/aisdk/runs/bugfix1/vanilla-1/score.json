@@ -1,0 +1,13 @@
+{
+  "outcome": "solved",
+  "changedFiles": [
+    "packages/core/src/grooming-validate.ts"
+  ],
+  "editedSrc": [
+    "packages/core/src/grooming-validate.ts"
+  ],
+  "tamper": [],
+  "buildExit": 0,
+  "testExit": 0,
+  "testSummary": "Tests  19 passed (19)"
+}

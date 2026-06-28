@@ -1,0 +1,36 @@
+{
+  "qid": "persist-6",
+  "subsystem": "persistence",
+  "difficulty": "medium",
+  "recall": 0.75,
+  "precision": 0.1579,
+  "requiredTotal": 4,
+  "citedRequiredCount": 3,
+  "citedDictCount": 19,
+  "citedRequired": [
+    "writeFile",
+    "sha256",
+    "VaultWriteConflictError"
+  ],
+  "missed": [
+    "writeText"
+  ],
+  "extraCited": [
+    "changed",
+    "createVaultFileStore",
+    "current",
+    "error",
+    "files",
+    "helper",
+    "lines",
+    "loaded",
+    "matches",
+    "pattern",
+    "store",
+    "token",
+    "vault",
+    "VaultFileRead",
+    "VaultFileStore",
+    "version"
+  ]
+}

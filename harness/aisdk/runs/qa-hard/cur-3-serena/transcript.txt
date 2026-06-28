@@ -1,0 +1,62 @@
+Based on the code in `packages/core/src/grooming-validate.ts`, here are all the hard guards that `validateOne` applies, in execution order:
+
+---
+
+## Hard Guards in Execution Order
+
+### 1. Referential Guard (lines 114–117)
+- **Reject reason:** `"references a memory not in the evidence"`
+- **Delegates to:** `referencedMemoryIds(op)` (line 161) to extract IDs, then checks `gate.items.has(id)` directly
+- **Input:** Raw operation input (the `source_memory_ids` / `source_memory_id` fields)
+
+### 2. Proposed-Source Guard (lines 121–125)
+- **Reject reason:** `"operates on a proposed memory"`
+- **Delegates to:** `MUTATES_SOURCE.has(op.type)` (the `ReadonlySet` at line 70) and `referencedMemoryIds(op)` to extract IDs, then checks `gate.items.get(id)?.status === "proposed"`
+- **Input:** Raw operation input
+
+### 3. Slice-Boundary Guard (lines 130–132)
+- **Reject reason:** `"would change a slice-boundary field (visibility)"`
+- **Delegates to:** `patchTouchesBoundary(op.patch)` (line 217), which checks `patch.visibility !== undefined`
+- **Input:** Raw operation input (the `patch` field)
+
+### 4. Secret Guard (lines 135–138)
+- **Reject reason:** `"contains secret-looking material"`
+- **Delegates to:** 
+  - `newMemoriesOf(op)` (line 176) for brand-new memories
+  - `memoryHasSecret(m)` (line 221) for each new memory
+  - `patchHasSecret(patch)` (line 225) for update patches
+  - Both delegate to `textHasSecret(fields)` (line 234), which calls `redactSecrets(field)` from `packages/core/src/grooming-redaction.ts`
+- **Input:** Raw operation input (the `memory`, `replacement`, `replacements`, or `patch` fields)
+
+### 5. Empty Guard (lines 143–145)
+- **Reject reason:** `"would create an empty memory"`
+- **Delegates to:** `resultingContent(op, gate)` (line 196), then checks `c.title.trim() === "" || c.body.trim() === ""`
+- **Input:** **Resulting content** (the post-operation content, including an update's patched memory)
+
+### 6. Duplicate Guard (lines 147–149)
+- **Reject reason:** `"would duplicate an active memory"`
+- **Delegates to:** `resultingContent(op, gate)` and `duplicatesActive(c, sources, gate.activeMemories)` (line 241), which internally calls `curationContentFingerprint` from `packages/core/src/grooming-fingerprint.ts`
+- **Input:** **Resulting content**
+
+### 7. Resurrection Guard (lines 150–152)
+- **Reject reason:** `"would resurrect archived content"`
+- **Delegates to:** `resultingContent(op, gate)` and `matchesTombstone(c, gate.tombstoneRefs)` from `packages/core/src/grooming-fingerprint.ts`
+- **Input:** **Resulting content**
+
+---
+
+## Guards That Run Over Resulting Content (Not Raw Input)
+
+Three guards operate over an op's **resulting content** rather than its raw input:
+
+| # | Guard | Line |
+|---|-------|------|
+| 5 | **Empty** | 143–145 |
+| 6 | **Duplicate** | 147–149 |
+| 7 | **Resurrection** | 150–152 |
+
+This is explicitly documented in the file header (lines 11–12):
+
+> *empty/duplicate/resurrection: applied to the RESULTING content of every op (including an update's patched memory), not just brand-new memories.*
+
+The `resultingContent(op, gate)` function (lines 196–212) computes the post-operation content—for `update` ops, this merges the patch over the existing memory (`op.patch.title ?? existing.title`, `op.patch.body ?? existing.body`), ensuring these guards catch issues that would only appear after the operation is applied.
