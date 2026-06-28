@@ -14,11 +14,18 @@
 // The `paths` map is derived automatically from each workspace package.json
 // `exports`/`name`, so it stays in sync with the repo.
 
-import { Project, ts } from "ts-morph";
+import { Project, ts, Node } from "ts-morph";
+
+// Re-exported so consumers in sibling dirs (e.g. ../scorer) can use ts-morph's
+// Node type guards without needing ts-morph resolvable from their own location.
+export { Node };
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-export const REPO_ROOT = "/tmp/e0/librarian";
+// Repo root. Defaults to the probe's canonical checkout, but is overridable via
+// the E0_REPO_ROOT env var so the semantic scorer (score-semantic.mjs) can build
+// a Project over an arbitrary edited workdir. Unset env => unchanged behavior.
+export const REPO_ROOT = process.env.E0_REPO_ROOT || "/tmp/e0/librarian";
 
 // Workspace member directories (from pnpm-workspace.yaml: packages/*, apps/*, integrations/pi).
 export const WORKSPACE_DIRS = [
