@@ -1,0 +1,51 @@
+{
+  "qid": "persist-1",
+  "subsystem": "persistence",
+  "difficulty": "hard",
+  "recall": 0.8,
+  "precision": 0.1212,
+  "requiredTotal": 5,
+  "citedRequiredCount": 4,
+  "citedDictCount": 33,
+  "citedRequired": [
+    "writeText",
+    "commitAll",
+    "writeAll",
+    "put"
+  ],
+  "missed": [
+    "createLibrarianStore"
+  ],
+  "extraCited": [
+    "cache",
+    "changes",
+    "chunk",
+    "commit",
+    "commits",
+    "createJsonCurationStore",
+    "createJsonIntakeStore",
+    "createJsonSettingsStore",
+    "dataDir",
+    "document",
+    "files",
+    "history",
+    "index",
+    "intake",
+    "level",
+    "memories",
+    "other",
+    "pattern",
+    "record",
+    "recordPath",
+    "references",
+    "relPath",
+    "remote",
+    "settings",
+    "source",
+    "state",
+    "store",
+    "vault",
+    "Vault",
+    "vectors"
+  ]
+}

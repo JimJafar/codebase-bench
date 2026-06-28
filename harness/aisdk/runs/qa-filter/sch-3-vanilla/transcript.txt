@@ -1,0 +1,75 @@
+Here are the answers to your questions:
+
+## The Two Schemas
+
+### 1. Canonical Persisted Shape: `MemorySchema`
+Defined in **`packages/core/src/schemas/memory.ts`** (line 33):
+
+```typescript
+export const MemorySchema = z.object({
+  id: IdSchema,
+  title: z.string(),
+  body: z.string(),
+  agent_id: z.string().nullable(),
+  status: MemoryStatusSchema,
+  confidence: ConfidenceSchema,
+  tags: z.array(z.string()),
+  applies_to: z.array(z.string()),
+  supersedes: z.array(z.string()),
+  conflicts_with: z.array(z.string()),
+  created_at: IsoTimestampSchema,
+  updated_at: IsoTimestampSchema,
+  curator_note: CuratorNoteSchema.nullable().optional(),
+  is_global: z.boolean().optional(),
+  requires_approval: z.boolean().optional(),
+});
+```
+
+### 2. Vault Ingestion Schema: `MemoryFrontmatterSchema`
+Defined in **`packages/core/src/store/markdown/memory-doc.ts`** (line 21), used by the parse function **`parseMemoryDocument`** (line 73):
+
+```typescript
+const MemoryFrontmatterSchema = z.object({
+  id: z.string().min(1),
+  title: z.string(),
+  agent_id: z.string(),
+  status: z.string(),
+  confidence: z.string(),
+  tags: z.array(z.string()),
+  applies_to: z.array(z.string()),
+  supersedes: z.array(z.string()),
+  conflicts_with: z.array(z.string()),
+  flags: z.array(z.object({
+    agent_id: z.string(),
+    reason: z.string(),
+    created_at: IsoTimestampSchema,
+  })).default([]),
+  is_global: z.boolean(),
+  requires_approval: z.boolean(),
+  created_at: IsoTimestampSchema,
+  updated_at: IsoTimestampSchema,
+  curator_note: z.record(z.string(), z.unknown()).nullable(),
+});
+```
+
+## The Discrepancies
+
+### `flags` Field
+
+| Schema | Definition |
+|--------|-----------|
+| `MemorySchema` (canonical) | **Absent entirely** — no `flags` field |
+| `MemoryFrontmatterSchema` (vault) | `z.array(z.object({...})).default([])` — structured array of `{agent_id, reason, created_at}` |
+
+The `flags` field exists in the actual store type (`Memory` interface in `packages/core/src/store/memory-types.ts`, line 42) but was never added to the canonical Zod schema. The file header in `memory-types.ts` (lines 9–14) explicitly acknowledges this intentional divergence:
+
+> *"It deliberately does NOT equal the Zod-derived `Memory` from @librarian/core/schemas — the two have diverged: the store type carries `flags`, the schema does not."*
+
+### `curator_note` Field
+
+| Schema | Definition |
+|--------|-----------|
+| `MemorySchema` (canonical) | `CuratorNoteSchema.nullable().optional()` — a **structured** schema with typed fields (`text`, `supersedes`, `run_id`, `operation_id`, `source`, `proposed_action`, `rationale`) |
+| `MemoryFrontmatterSchema` (vault) | `z.record(z.string(), z.unknown()).nullable()` — a **loose** free-form key-value map |
+
+The vault parser uses a permissive `z.record(z.string(), z.unknown())` to tolerate arbitrary keys in existing vault documents (including retired fields like `addendum_version`, `dry_run`, `dry_run_candidate` mentioned in the `CuratorNoteSchema` comment at line 27–29 of `memory.ts`). The canonical schema enforces the current provenance contract with strict field typing. This asymmetry means the vault can ingest legacy or experimental `curator_note` shapes that wouldn't validate against the canonical schema.

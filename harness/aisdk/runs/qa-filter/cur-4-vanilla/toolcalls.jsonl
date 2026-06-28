@@ -1,0 +1,9 @@
+{"t":1782662457609,"tool":"grep","pattern":"tombstone"}
+{"t":1782662457610,"tool":"grep","pattern":"curationContentFingerprint"}
+{"t":1782662457611,"tool":"grep","pattern":"resurrect"}
+{"t":1782662467064,"tool":"read_file","path":"packages/core/src/grooming-fingerprint.ts"}
+{"t":1782662467064,"tool":"read_file","path":"packages/core/src/grooming-evidence.ts"}
+{"t":1782662467064,"tool":"read_file","path":"packages/core/src/grooming-validate.ts"}
+{"t":1782662477539,"tool":"read_file","path":"packages/core/src/grooming-prepass.ts"}
+{"t":1782662477539,"tool":"read_file","path":"packages/core/src/curator-prompt.ts"}
+{"t":1782662486917,"tool":"read_file","path":"packages/core/src/grooming-worker.ts"}

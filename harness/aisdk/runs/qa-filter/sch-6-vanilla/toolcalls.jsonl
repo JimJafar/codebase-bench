@@ -1,0 +1,7 @@
+{"t":1782663598646,"tool":"list_dir","path":"."}
+{"t":1782663598653,"tool":"grep","pattern":"tombstone"}
+{"t":1782663598653,"tool":"grep","pattern":"evidence.*bundle|EvidenceBundle"}
+{"t":1782663605305,"tool":"read_file","path":"packages/core/src/grooming-evidence.ts"}
+{"t":1782663605305,"tool":"read_file","path":"packages/core/src/grooming-source-vault.ts"}
+{"t":1782663617677,"tool":"grep","pattern":"export interface TombstoneItem"}
+{"t":1782663617677,"tool":"grep","pattern":"export interface GroomingTombstoneRecord"}

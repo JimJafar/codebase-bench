@@ -1,0 +1,111 @@
+Now I have all the details. Here's a thorough explanation:
+
+---
+
+## How `recallFromIndex` Turns Raw Hybrid Hits into a Final Ranked List
+
+The function lives in **`packages/core/src/store/index/recall.ts`** (lines 41–84).
+
+### 1. Seed Hits Are Bounded by `SEED_CAP`
+
+On line 50:
+```ts
+const primary = await deps.hybrid.search(query, Math.max(SEED_CAP, limit));
+```
+
+The constant `SEED_CAP = 50` (line 39) sets a floor on how many hybrid hits are fetched. The actual fetch count is `Math.max(SEED_CAP, limit)`, so:
+- If the caller requests `limit: 12` (the default), **50** seed hits are retrieved.
+- If the caller requests `limit: 100`, **100** seed hits are retrieved.
+
+This generous headroom ensures neighbours have room to compete before the final `slice(0, limit)` on line 83 bounds the output.
+
+### 2. Backlink Neighbours: Discovery and Scoring
+
+When `expandBacklinks` is `true` (the default), lines 54–69 iterate over every seed hit:
+
+```ts
+for (const hit of primary) {
+  const neighborScore = hit.score * decay;
+  for (const neighborId of deps.linkGraph.neighbors(hit.id)) {
+    // ...
+  }
+}
+```
+
+- **Discovery**: `deps.linkGraph.neighbors(hit.id)` returns all one-hop neighbours (outbound ∪ inbound, deduped, self-links excluded).
+- **Scoring**: Each neighbour receives `hit.score * decay`, where `decay` defaults to `0.5` (line 48). Neighbours are always decayed, never boosted.
+- **Single-hop only**: Only direct matches' neighbours are expanded; neighbours of neighbours are never pulled in.
+
+If a neighbour is discovered via multiple paths, the strongest decayed score is kept (line 65: `Math.max(existing.score, neighborScore)`).
+
+### 3. Rule Preventing a Neighbour from Outranking a Direct Match
+
+Two mechanisms enforce this:
+
+**a) Score preservation (lines 63–66):**
+```ts
+} else if (!existing.direct) {
+  // keep the strongest backlink path; never downgrade a direct match
+  existing.score = Math.max(existing.score, neighborScore);
+}
+```
+If a document is already a direct match (`existing.direct === true`), it is **never** downgraded to a neighbour score. The `else if (!existing.direct)` guard ensures direct matches keep their original hybrid score.
+
+**b) Sort priority (lines 77–82):**
+```ts
+ranked.sort(
+  (a, b) =>
+    Number(b.matchedDirectly) - Number(a.matchedDirectly) ||
+    b.score - a.score ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+);
+```
+The first sort key is `matchedDirectly` (coerced to `1` for `true`, `0` for `false`). This guarantees **all direct matches appear before any neighbour**, regardless of raw score.
+
+### 4. The Exact Sort Key
+
+The three-part comparator (lines 77–82) is:
+
+1. **`Number(b.matchedDirectly) - Number(a.matchedDirectly)`** — Direct matches (`true` → `1`) sort before neighbours (`false` → `0`).
+2. **`b.score - a.score`** — Within the same direct/neighbour tier, higher scores come first.
+3. **`(a.id < b.id ? -1 : a.id > b.id ? 1 : 0)`** — Lexicographic ID comparison for deterministic tie-breaking.
+
+### 5. The Graph Function Consulted
+
+The function called is **`neighbors(id: string): string[]`** on the `LinkGraph` interface, defined in **`packages/core/src/store/index/link-graph.ts`** (line 16). Its implementation (lines 61–65):
+
+```ts
+neighbors: (id) => {
+  const out = new Set<string>([...list(outbound, id), ...list(inbound, id)]);
+  out.delete(id); // a self-link is not a neighbour
+  return [...out];
+},
+```
+
+It returns the union of outbound and inbound edges, deduped, with self-links removed.
+
+### 6. Source of the Graph Edges
+
+Edges come from **`parseWikilinks`** in **`packages/core/src/store/corpus/wikilink.ts`** (line 37). This function scans document bodies for Obsidian-style wikilinks matching the regex:
+
+```ts
+const WIKILINK = /(!?)\[\[([^[\]|#]+)(#[^[\]|]+)?(\|[^[\]]+)?\]\]/g;
+```
+
+In `buildLinkGraph` (line 48 of `link-graph.ts`):
+```ts
+for (const link of parseWikilinks(doc.body)) {
+  const target = link.target;
+  // ...
+  add(outbound, doc.id, target);
+  add(inbound, target, doc.id);
+}
+```
+
+Each `[[target]]` in a document's markdown body creates:
+- An **outbound** edge from the document to the target.
+- An **inbound** (backlink) edge from the target to the document.
+
+---
+
+**Summary**: `recallFromIndex` fetches up to `max(50, limit)` hybrid seed hits, expands one hop via `linkGraph.neighbors()` (edges sourced from `parseWikilinks` over document bodies), scores neighbours at `parentScore × 0.5`, protects direct matches from downgrading, and sorts by `[direct-first, score-desc, id-asc]` before slicing to the requested limit.

@@ -1,0 +1,19 @@
+{"t":1782661777747,"tool":"list_dir","path":"."}
+{"t":1782661777753,"tool":"grep","pattern":"archive"}
+{"t":1782661789731,"tool":"list_dir","path":"packages"}
+{"t":1782661789738,"tool":"grep","pattern":"archiveMemory"}
+{"t":1782661794096,"tool":"read_file","path":"packages/core/src/store/markdown/markdown-memory-store.ts"}
+{"t":1782661806256,"tool":"read_file","path":"packages/core/src/store/markdown/memory-doc.ts"}
+{"t":1782661806263,"tool":"grep","pattern":"interface Vault"}
+{"t":1782661809569,"tool":"read_file","path":"packages/core/src/store/corpus/vault.ts"}
+{"t":1782661813981,"tool":"read_file","path":"packages/mcp-server/src/trpc/memories.ts"}
+{"t":1782661825263,"tool":"read_file","path":"packages/core/tests/store/markdown/markdown-memory-mutations.test.ts"}
+{"t":1782661825268,"tool":"grep","pattern":"commit.*git"}
+{"t":1782661834410,"tool":"read_file","path":"packages/core/src/store/git/index.ts"}
+{"t":1782661836380,"tool":"read_file","path":"packages/core/src/store/git/sync-git-ops.ts"}
+{"t":1782661843288,"tool":"read_file","path":"packages/core/tests/store/markdown/markdown-store-git.test.ts"}
+{"t":1782661846972,"tool":"grep","pattern":"MemoryStatus"}
+{"t":1782661848464,"tool":"read_file","path":"packages/core/src/schemas/common.ts"}
+{"t":1782661851476,"tool":"grep","pattern":"onWrite"}
+{"t":1782661856104,"tool":"read_file","path":"packages/core/src/store/librarian-store.ts"}
+{"t":1782661856104,"tool":"read_file","path":"packages/core/src/store/index/caching-embedder.ts"}

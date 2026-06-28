@@ -1,0 +1,51 @@
+{
+  "qid": "sch-3",
+  "subsystem": "schemas",
+  "difficulty": "medium",
+  "recall": 0.8,
+  "precision": 0.1176,
+  "requiredTotal": 5,
+  "citedRequiredCount": 4,
+  "citedDictCount": 34,
+  "citedRequired": [
+    "MemorySchema",
+    "CuratorNoteSchema",
+    "MemoryFrontmatterSchema",
+    "parseMemoryDocument"
+  ],
+  "missed": [
+    "serializeMemoryDocument"
+  ],
+  "extraCited": [
+    "agent",
+    "canonical",
+    "carries",
+    "coerceDates",
+    "confidence",
+    "ConfidenceSchema",
+    "contract",
+    "exists",
+    "files",
+    "flagged",
+    "flags",
+    "header",
+    "IdSchema",
+    "intake",
+    "IsoTimestampSchema",
+    "lines",
+    "match",
+    "memories",
+    "Memory",
+    "MemoryStatusSchema",
+    "provenance",
+    "rationale",
+    "reason",
+    "record",
+    "source",
+    "store",
+    "supersedes",
+    "title",
+    "vault",
+    "Vault"
+  ]
+}

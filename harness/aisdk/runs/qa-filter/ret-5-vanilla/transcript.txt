@@ -1,0 +1,124 @@
+Now I have a complete picture. Let me provide a thorough trace of the `searchReferences` call from entry to results.
+
+---
+
+## Trace: `searchReferences` from Entry to Results
+
+### 1. Entry Point
+
+The main function is `searchReferences` in **`packages/core/src/store/corpus-index.ts`** (line 161). It is called from the `LibrarianStore` wrapper at line 344 of **`packages/core/src/store/librarian-store.ts`**:
+
+```ts
+searchReferences: (query, limit) =>
+  searchVaultReferences(vault, embedder, query, {
+    cache: embeddingCache,
+    ...(limit !== undefined ? { limit } : {}),
+  }),
+```
+
+### 2. Reference Files Become Chunks
+
+Inside `searchReferences` (lines 167–199):
+
+1. **List files**: `vault.listMarkdown(REFERENCES_DIR)` returns all `.md` paths under `references/`.
+
+2. **Read and chunk each file** (lines 180–198):
+   - `vault.readText(relPath)` reads the raw markdown content.
+   - **`chunkReference(content)`** in **`packages/core/src/store/index/reference-chunker.ts`** (line 90) splits the content into `ReferenceChunk[]`. Each chunk carries `text`, `anchor` (heading breadcrumb like `"Manual > Tuning"`), `start`, and `end` (char offsets).
+
+   Inside `chunkReference`:
+   - **`splitIntoSections(markdown)`** (line 51) walks the markdown line-by-line, tracking ATX headings (`#{1,6}`) while respecting fenced code blocks (```` ``` ```` / `~~~`). It produces `Section[]` with heading-breadcrumb anchors and char ranges.
+   - Each section is then size-split: if a section exceeds `DEFAULT_MAX_CHUNK_CHARS` (6000), it is windowed with `DEFAULT_CHUNK_OVERLAP_CHARS` (600) overlap. Soft breaks prefer newline boundaries in the back half of the window (lines 99–103).
+   - Whitespace-only chunks are dropped (line 106).
+
+3. Each chunk gets an internal id like `"references/foo.md#0"` and is stored in `chunkDocs[]` and `chunkById` Map.
+
+### 3. Vector Resolution (and Embedding Cache)
+
+For each file, vectors are resolved via **`embedChunksWithCache`** in **`packages/core/src/store/index/embedding-cache.ts`** (line 141):
+
+```ts
+export async function embedChunksWithCache(
+  cache: EmbeddingCache,
+  embedder: Embedder,
+  relPath: string,
+  content: string,
+  chunkTexts: string[],
+): Promise<number[][]>
+```
+
+**Cache consultation logic** (lines 148–151):
+1. `contentHash = contentSha(content)` — SHA-256 of the full file content.
+2. `chunkShas = chunkTexts.map(contentSha)` — SHA-256 of each chunk's text.
+3. `cache.get(relPath, contentHash, chunkShas)` is called. The cache (`EmbeddingCache` interface, line 49) validates:
+   - The persisted record's `contentHash` matches.
+   - The number of entries matches the number of chunks.
+   - Each entry's `sha` matches the corresponding chunk's SHA.
+   - If all match, cached vectors are returned immediately (cache hit).
+
+**Cache miss** (lines 152–158):
+- Each chunk text is embedded sequentially: `await embedder.embed(text)`.
+- The fresh vectors are persisted via `cache.put(relPath, contentHash, entries)`.
+- The vectors are returned.
+
+When no cache is supplied (`cache` is `null`), the `searchReferences` function passes `null` for vectors (line 191), and the hybrid index embeds on-the-fly.
+
+### 4. Building the Index and Ranking Chunks
+
+After all chunks are collected:
+
+1. **`buildHybridIndex(chunkDocs, embedder)`** in **`packages/core/src/store/index/hybrid-index.ts`** (line 84) constructs a `HybridIndex`. It:
+   - Builds a keyword index via `buildKeywordIndex`.
+   - Builds a vector index via `buildVectorIndex`.
+   - For docs without precomputed vectors (cache miss path), it calls `embedder.embed(doc.text)` (line 99).
+
+2. **`index.search(query)`** (line 202) ranks all chunks using **Reciprocal Rank Fusion (RRF)**:
+   - **Keyword hits**: `keyword.search(query)` returns docs ranked by keyword relevance.
+   - **Vector hits**: `vector.search(queryVector)` returns docs ranked by cosine similarity (filtered to `score > 0`).
+   - **Phrase hits**: For multi-token queries, `countContiguous` finds docs containing the query's tokens as a contiguous run, ranked by occurrence count.
+   - **RRF fusion** (lines 130–138): Each signal contributes `1 / (rrfK + rank + 1)` to a fused score per doc id (default `rrfK = 60`). The fused scores are sorted descending, with id-based tiebreaking.
+
+### 5. Per-File Best-Chunk Result Set with Char Offsets
+
+Back in `searchReferences` (lines 203–219):
+
+1. **Limit clamping**: `clampReferenceLimit(options.limit)` in **`packages/core/src/store/corpus-index.ts`** (line 130):
+   ```ts
+   function clampReferenceLimit(limit?: number): number {
+     if (typeof limit !== "number" || !Number.isFinite(limit) || limit <= 0) {
+       return DEFAULT_REFERENCE_LIMIT;  // 12
+     }
+     return Math.min(Math.floor(limit), MAX_REFERENCE_LIMIT);  // max 100
+   }
+   ```
+
+2. **Deduplication to best-chunk-per-file** (lines 204–219):
+   - A `seenFiles` Set tracks which file paths have already been emitted.
+   - The ranked hits are iterated in order. For each hit:
+     - The chunk metadata is looked up via `chunkById.get(hit.id)`.
+     - If the file was already seen, the hit is skipped (`continue`).
+     - Otherwise, a `ReferenceHit` is pushed with:
+       - `id`: the file's `relPath`
+       - `score`: the RRF fused score
+       - `section`: the chunk's trimmed text
+       - `anchor`: the heading breadcrumb
+       - `startChar`: the chunk's `start` offset (inclusive)
+       - `endChar`: the chunk's `end` offset (exclusive)
+     - The file path is added to `seenFiles`.
+   - The loop breaks when `out.length >= limit`.
+
+### Summary of Key Functions and the Limit-Clamping Helper
+
+| Step | Function | File |
+|------|----------|------|
+| Entry | `searchReferences` | `packages/core/src/store/corpus-index.ts:161` |
+| Chunking | `chunkReference` | `packages/core/src/store/index/reference-chunker.ts:90` |
+| Section splitting | `splitIntoSections` | `packages/core/src/store/index/reference-chunker.ts:51` |
+| Cache-backed embedding | `embedChunksWithCache` | `packages/core/src/store/index/embedding-cache.ts:141` |
+| Content hashing | `contentSha` | `packages/core/src/store/index/embedding-cache.ts:67` |
+| Cache lookup | `EmbeddingCache.get` | `packages/core/src/store/index/embedding-cache.ts:95` |
+| Cache persist | `EmbeddingCache.put` | `packages/core/src/store/index/embedding-cache.ts:107` |
+| Hybrid index build | `buildHybridIndex` | `packages/core/src/store/index/hybrid-index.ts:84` |
+| Hybrid search (RRF) | `HybridIndex.search` | `packages/core/src/store/index/hybrid-index.ts:104` |
+| Contiguous phrase counting | `countContiguous` | `packages/core/src/store/index/hybrid-index.ts:68` |
+| **Limit clamping** | **`clampReferenceLimit`** | **`packages/core/src/store/corpus-index.ts:130`** |

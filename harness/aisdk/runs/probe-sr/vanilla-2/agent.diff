@@ -1,0 +1,190 @@
+diff --git a/packages/core/src/index.ts b/packages/core/src/index.ts
+index 87eb1c9..79bb37b 100644
+--- a/packages/core/src/index.ts
++++ b/packages/core/src/index.ts
+@@ -460,7 +460,7 @@ export {
+   type SearchReferencesOptions,
+   buildCorpusIndex,
+   recallMemories,
+-  searchReferences,
++  searchReferences2,
+ } from "./store/corpus-index.js";
+ export { type MemoryWriteVerdict, routeMemoryWrite } from "./store/memory-routing.js";
+ export type { Memory, MemoryStore } from "./store/memory-store.js";
+diff --git a/packages/core/src/store/corpus-index.ts b/packages/core/src/store/corpus-index.ts
+index 34738d7..d8d5c79 100644
+--- a/packages/core/src/store/corpus-index.ts
++++ b/packages/core/src/store/corpus-index.ts
+@@ -158,7 +158,7 @@ export interface SearchReferencesOptions {
+  * search_references is infrequent); the embeddings — the expensive part — are
+  * served from the persistent cache when one is supplied (rethink T23).
+  */
+-export async function searchReferences(
++export async function searchReferences2(
+   vault: Vault,
+   embedder: Embedder,
+   query: string,
+diff --git a/packages/core/src/store/librarian-store.ts b/packages/core/src/store/librarian-store.ts
+index 0296cce..3752e17 100644
+--- a/packages/core/src/store/librarian-store.ts
++++ b/packages/core/src/store/librarian-store.ts
+@@ -17,7 +17,7 @@ import {
+   type ReferenceHit,
+   buildCorpusIndex,
+   recallMemories,
+-  searchReferences as searchVaultReferences,
++  searchReferences2 as searchVaultReferences,
+ } from "./corpus-index.js";
+ import type { CurationStore } from "./curation-store.js";
+ import {
+diff --git a/packages/core/tests/store/corpus-index.test.ts b/packages/core/tests/store/corpus-index.test.ts
+index 9f36ffa..86b6768 100644
+--- a/packages/core/tests/store/corpus-index.test.ts
++++ b/packages/core/tests/store/corpus-index.test.ts
+@@ -12,7 +12,7 @@ import {
+   createHashEmbedder,
+   createLibrarianStore,
+   createVault,
+-  searchReferences,
++  searchReferences2,
+ } from "@librarian/core";
+ import { afterEach, beforeEach, describe, expect, it } from "vitest";
+ 
+@@ -92,7 +92,7 @@ describe("buildCorpusIndex", () => {
+     const index = await buildCorpusIndex(vault, {
+       embedder: createHashEmbedder(),
+     });
+-    const refs = await searchReferences(vault, createHashEmbedder(), "piano regulation voicing");
++    const refs = await searchReferences2(vault, createHashEmbedder(), "piano regulation voicing");
+     expect(refs.some((r) => r.id === "references/piano-manual.md")).toBe(true);
+     expect(refs[0]?.section).toContain("## Tuning");
+     // the reference must NOT appear in memory recall (recall is memories-only)
+@@ -145,6 +145,6 @@ describe("buildCorpusIndex", () => {
+       embedder: createHashEmbedder(),
+     });
+     expect(await index.recall("anything")).toEqual([]);
+-    expect(await searchReferences(vault, createHashEmbedder(), "anything")).toEqual([]);
++    expect(await searchReferences2(vault, createHashEmbedder(), "anything")).toEqual([]);
+   });
+ });
+diff --git a/packages/core/tests/store/reference-search.test.ts b/packages/core/tests/store/reference-search.test.ts
+index 3bb5c49..9e91a88 100644
+--- a/packages/core/tests/store/reference-search.test.ts
++++ b/packages/core/tests/store/reference-search.test.ts
+@@ -15,7 +15,7 @@ import {
+   createHashEmbedder,
+   createLibrarianStore,
+   createVault,
+-  searchReferences,
++  searchReferences2,
+ } from "@librarian/core";
+ import { afterEach, beforeEach, describe, expect, it } from "vitest";
+ 
+@@ -63,7 +63,7 @@ describe("searchReferences (chunked, cache-backed)", () => {
+       "piano-manual.md",
+       "# Manual\n\n## Tuning\nthe grand piano needs tuning twice a year\n\n## Cleaning\nwipe the keys",
+     );
+-    const hits = await searchReferences(
++    const hits = await searchReferences2(
+       createVault({ dataDir }),
+       createHashEmbedder(),
+       "piano tuning",
+@@ -95,7 +95,7 @@ describe("searchReferences (chunked, cache-backed)", () => {
+     writeReference("c2.md", "more coding examples");
+     writeReference("c3.md", "coding tips today");
+ 
+-    const hits = await searchReferences(
++    const hits = await searchReferences2(
+       createVault({ dataDir }),
+       createHashEmbedder(),
+       "gentle coding",
+@@ -106,7 +106,7 @@ describe("searchReferences (chunked, cache-backed)", () => {
+   it("collapses multiple matching chunks of one file into a single hit per file", async () => {
+     writeReference("doc.md", "## One\nzebra fact alpha\n\n## Two\nzebra fact beta");
+     writeReference("other.md", "## Other\nnothing relevant here");
+-    const hits = await searchReferences(
++    const hits = await searchReferences2(
+       createVault({ dataDir }),
+       createHashEmbedder(),
+       "zebra fact",
+@@ -129,7 +129,7 @@ describe("searchReferences (chunked, cache-backed)", () => {
+     expect(doc.length).toBeGreaterThan(100_000);
+     writeReference("big.md", doc);
+ 
+-    const hits = await searchReferences(
++    const hits = await searchReferences2(
+       createVault({ dataDir }),
+       createHashEmbedder(),
+       "zanzibar quorum lighthouse keepers",
+@@ -149,13 +149,13 @@ describe("searchReferences (chunked, cache-backed)", () => {
+     // boot 1: fresh cache dir → everything embeds once
+     const boot1 = countingEmbedder();
+     const cache1 = createEmbeddingCache({ dir: cacheDir(), modelId: boot1.embedder.modelId });
+-    await searchReferences(vault, boot1.embedder, "alpha particles", { cache: cache1 });
++    await searchReferences2(vault, boot1.embedder, "alpha particles", { cache: cache1 });
+     expect(boot1.calls.embed).toBeGreaterThan(0);
+ 
+     // boot 2: new embedder + new cache instance over the SAME dir (a restart)
+     const boot2 = countingEmbedder();
+     const cache2 = createEmbeddingCache({ dir: cacheDir(), modelId: boot2.embedder.modelId });
+-    const hits = await searchReferences(vault, boot2.embedder, "alpha particles", {
++    const hits = await searchReferences2(vault, boot2.embedder, "alpha particles", {
+       cache: cache2,
+     });
+     expect(boot2.calls.embed).toBe(0); // documents served from the persistent cache
+@@ -170,13 +170,13 @@ describe("searchReferences (chunked, cache-backed)", () => {
+ 
+     const boot1 = countingEmbedder();
+     const cache1 = createEmbeddingCache({ dir: cacheDir(), modelId: boot1.embedder.modelId });
+-    await searchReferences(vault, boot1.embedder, "content", { cache: cache1 });
++    await searchReferences2(vault, boot1.embedder, "content", { cache: cache1 });
+ 
+     writeReference("volatile.md", "## Volatile\nrewritten content entirely");
+ 
+     const boot2 = countingEmbedder();
+     const cache2 = createEmbeddingCache({ dir: cacheDir(), modelId: boot2.embedder.modelId });
+-    await searchReferences(vault, boot2.embedder, "content", { cache: cache2 });
++    await searchReferences2(vault, boot2.embedder, "content", { cache: cache2 });
+     expect(boot2.calls.embed).toBe(1); // exactly the rewritten file's (single) chunk
+   });
+ 
+@@ -186,10 +186,10 @@ describe("searchReferences (chunked, cache-backed)", () => {
+     const vault = createVault({ dataDir });
+     const { embedder } = countingEmbedder();
+     const cache = createEmbeddingCache({ dir: cacheDir(), modelId: embedder.modelId });
+-    await searchReferences(vault, embedder, "stays", { cache });
++    await searchReferences2(vault, embedder, "stays", { cache });
+ 
+     fs.rmSync(path.join(dataDir, "vault", "references", "gone.md"));
+-    await searchReferences(vault, embedder, "stays", { cache });
++    await searchReferences2(vault, embedder, "stays", { cache });
+ 
+     // the orphan's sidecar entry is gone; the live one remains
+     const remaining = fs
+@@ -202,7 +202,7 @@ describe("searchReferences (chunked, cache-backed)", () => {
+   it("still works without a cache (per-call embed, previous behavior)", async () => {
+     writeReference("doc.md", "## Topic\nsome searchable words");
+     const { embedder, calls } = countingEmbedder();
+-    const hits = await searchReferences(createVault({ dataDir }), embedder, "searchable words");
++    const hits = await searchReferences2(createVault({ dataDir }), embedder, "searchable words");
+     expect(hits[0]?.id).toBe("references/doc.md");
+     expect(calls.embed).toBeGreaterThan(0);
+   });
+@@ -210,7 +210,7 @@ describe("searchReferences (chunked, cache-backed)", () => {
+   it("returns [] when there are no references (never loads a model)", async () => {
+     fs.mkdirSync(path.join(dataDir, "vault"), { recursive: true });
+     const { embedder, calls } = countingEmbedder();
+-    expect(await searchReferences(createVault({ dataDir }), embedder, "anything")).toEqual([]);
++    expect(await searchReferences2(createVault({ dataDir }), embedder, "anything")).toEqual([]);
+     expect(calls.embed + calls.embedQuery).toBe(0);
+   });
+ });
+@@ -271,3 +271,8 @@ describe("buildCorpusIndex with the persistent cache (memory embeddings)", () =>
+     expect(hits.length).toBeGreaterThan(0); // and recall still works off cached vectors
+   });
+ });
++
++
++);
++
++

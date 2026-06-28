@@ -1,0 +1,238 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about the durable-state changes that occur when an agent's memory is archived via the store. I need to trace through the code to understand:\n1. Which functions run in call order\n2. What is written to disk\n3. How the on-disk file changes\n\nLet me start by exploring the codebase to understand its structure and find relevant files related to memory archiving and the store.\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "."
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "archive"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "This is a large codebase. Let me focus on finding the actual archive function in the store. I see references to `archiveMemory` in various places. Let me look at the store implementation and the tRPC router for memories.\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "packages"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "archiveMemory"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "Now I need to look at the actual `archiveMemory` function in the markdown memory store. Let me read that file to understand the implementation.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/markdown/markdown-memory-store.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "Now I have a good understanding of the `archiveMemory` function. Let me also look at the `Vault` interface to understand what `vault.writeText` does, and the `serializeMemoryDocument` function to understand what gets written to disk.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/markdown/memory-doc.ts"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "interface Vault"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "",
+    "reasoning": "Let me look at the Vault interface to understand what `writeText` does.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/corpus/vault.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 5,
+    "text": "",
+    "reasoning": "Now let me look at the tRPC router for memories to see how `archive` is called from the server side.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/trpc/memories.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 6,
+    "text": "",
+    "reasoning": "Now let me look at the git commit mechanism to understand what happens when `commit` is called. Let me also look at the test file to understand the full flow.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/tests/store/markdown/markdown-memory-mutations.test.ts"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "commit.*git",
+          "path": "packages/core/src"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 7,
+    "text": "",
+    "reasoning": "Now let me look at the git commit implementation to understand what happens when `commit` is called.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/git/index.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 8,
+    "text": "",
+    "reasoning": "Let me look at the sync-git-ops.ts to understand the commit mechanism.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/git/sync-git-ops.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 9,
+    "text": "",
+    "reasoning": "Now let me also look at the git test to see how the archive flow works with git commits.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/tests/store/markdown/markdown-store-git.test.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 10,
+    "text": "",
+    "reasoning": "Now I have a comprehensive understanding of the archive flow. Let me also check the MemoryStatus enum to confirm the exact status values.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "MemoryStatus",
+          "path": "packages/core/src/schemas"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 11,
+    "text": "",
+    "reasoning": "Let me read the MemoryStatus enum to confirm the exact values.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/schemas/common.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 12,
+    "text": "",
+    "reasoning": "Now I have a complete picture. Let me also check the `onWrite` callback to understand what happens after the commit.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "onWrite",
+          "path": "packages/core/src"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 13,
+    "text": "",
+    "reasoning": "Let me look at the librarian-store.ts to see how onWrite is wired up in production.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/librarian-store.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/caching-embedder.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 14,
+    "text": "Now I have a complete picture. Let me provide a thorough answer tracing every durable-state change during memory archival.\n\n---\n\n## Durable-State Changes When Archiving a Memory via the Store\n\n### Call Order (Functions Executed)\n\nStarting from the store's public API, the call chain is:\n\n1. **`archiveMemory(id, agent_id)`** in `packages/core/src/store/markdown/markdown-memory-store.ts` (line 217)\n2. **`getMemory(id)`** in the same file (line 173) — reads the existing memory\n3. **`pathForId(id)`** (line 117) — resolves the memory's file path from the `idToPath` cache (or rescans `vault.listMarkdown(\"memories\")` on miss)\n4. **`vault.tryReadText(rel)`** in `packages/core/src/store/corpus/vault.ts` (line 107-108) — reads the raw markdown file from disk\n5. **`parseMemoryDocument(raw)`** in `packages/core/src/store/markdown/memory-doc.ts` (line 73) — parses YAML frontmatter + body into a `Memory` object\n6. **`persist(memory, message)`** in `markdown-memory-store.ts` (line 182) — writes the mutated memory back\n7. **`serializeMemoryDocument(memory)`** in `memory-doc.ts` (line 50) — serializes the memory to markdown (YAML frontmatter + body)\n8. **`vault.writeText(rel, content)`** in `vault.ts` (line 95-98) — writes the file to disk via `fs.writeFileSync`\n9. **`commit(message)`** in `markdown-memory-store.ts` (line 94-97) — wraps the raw git committer and fires `onWrite`\n10. **`rawCommit(message)`** → **`git.commitAll(message)`** in `packages/core/src/store/git/sync-git-ops.ts` (line 130-134) — stages and commits via `git add -A` + `git commit -m <message>`\n11. **`deps.onWrite?.()`** — fires the write callback (index invalidation)\n\n### What Is Written to Disk\n\n**The markdown file** at `memories/<title-slug>-<shortid>.md` is overwritten in-place. The file format is YAML frontmatter followed by the memory body, produced by `serializeMemoryDocument()` in `memory-doc.ts`:\n\n```yaml\n---\nid: mem_<uuid>\ntitle: \"Memory Title\"\nagent_id: \"codex\"\nstatus: \"archived\"          # ← CHANGED from \"active\" or \"proposed\"\nconfidence: \"working\"\ntags: []\napplies_to: []\nsupersedes: []\nconflicts_with: []\nflags: []\nis_global: false\nrequires_approval: false\ncreated_at: \"2026-06-01T00:00:00.000Z\"\nupdated_at: \"2026-07-01T00:00:00.000Z\"  # ← CHANGED to current timestamp\ncurator_note: null\n---\n<memory body content>\n```\n\n**The git commit** is recorded with the message `memory: archive <id>` (line 224 of `markdown-memory-store.ts`).\n\n### How the On-Disk File Changes\n\nTwo fields in the YAML frontmatter change:\n\n| Field | Before | After |\n|-------|--------|-------|\n| `status` | `\"active\"` or `\"proposed\"` | `\"archived\"` |\n| `updated_at` | Previous timestamp | Current ISO timestamp (from `now()`) |\n\nAll other fields (`id`, `title`, `body`, `agent_id`, `confidence`, `tags`, `applies_to`, `supersedes`, `conflicts_with`, `flags`, `is_global`, `requires_approval`, `created_at`, `curator_note`) remain **unchanged**.\n\n### Idempotency Behavior\n\nThe function is idempotent (line 221): if `existing.status === MemoryStatus.Archived`, it returns the existing memory **without** calling `persist()`, meaning:\n- No file write occurs\n- No git commit is created\n- No `onWrite` callback fires\n\n### Side Effects (Index Invalidation)\n\nThe `onWrite` callback (wired in `packages/core/src/store/librarian-store.ts` line 271-273) sets `cachedIndex = null`, which invalidates the disposable recall index. The next `recall()` call will rebuild the index from scratch, excluding the now-archived memory (since `buildCorpusIndex` filters on `status !== \"archived\"`).\n\n### Summary of Durable State Changes\n\n1. **File system**: One markdown file in `memories/` is overwritten with updated `status` and `updated_at` frontmatter fields.\n2. **Git repository**: One commit is created with message `memory: archive <id>`, containing the file change.\n3. **In-memory cache**: The `idToPath` map is not modified (the file path doesn't change), but the `cachedIndex` (recall index) is nulled out for lazy rebuild.",
+    "reasoning": "Now I have a complete picture of the archive flow. Let me summarize what happens when an agent's memory is archived via the store.\n\nThe call chain is:\n1. `archiveMemory(id, agent_id)` in `packages/core/src/store/markdown/markdown-memory-store.ts`\n2. `getMemory(id)` - reads the memory from disk\n3. `persist(memory, message)` - writes the updated memory back to disk and commits\n4. `vault.writeText(rel, serializeMemoryDocument(memory))` - writes the markdown file\n5. `commit(message)` - calls git commit\n6. `deps.onWrite?.()` - invalidates the cached index\n\nLet me trace through this more carefully.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

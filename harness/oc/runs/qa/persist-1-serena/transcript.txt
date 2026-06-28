@@ -1,0 +1,38 @@
+Let me verify the key files to confirm the exact functions and line numbers.
+Here are the three distinct physical persistence mechanisms and their lowest-level write primitives:
+
+---
+
+### 1. Git-backed Markdown Vault
+
+**Location:** `<dataDir>/vault/` — a git repository of Obsidian-flavoured markdown files (memories, handoffs, inbox, primer, references, etc.).
+
+**Write primitive:** `writeText` in [`packages/core/src/store/corpus/vault.ts:95-99`](packages/core/src/store/corpus/vault.ts) — calls **`fs.writeFileSync(abs, content, "utf8")`** (line 98) to write the markdown file.
+
+**Commit primitive:** `commitAll` in [`packages/core/src/store/git/sync-git-ops.ts:130-135`](packages/core/src/store/git/sync-git-ops.ts) — stages via `execFileSync("git", ["add", "-A"])` then commits via **`execFileSync("git", ["commit", "-m", message])`** (line 133).
+
+---
+
+### 2. Sidecar JSON Files
+
+Three separate JSON files outside the vault (never committed or pushed), all following the same whole-file read-modify-write pattern:
+
+| File | Factory | `writeAll` function |
+|---|---|---|
+| `<dataDir>/settings.json` | `createJsonSettingsStore` in [`settings-store.ts:26`](packages/core/src/store/sidecar/settings-store.ts) | `writeAll` at **line 46**, `fs.writeFileSync` at **line 51** (mode `0o600`) |
+| `<dataDir>/curation-runs.json` | `createJsonCurationStore` in [`curation-store.ts:66`](packages/core/src/store/sidecar/curation-store.ts) | `writeAll` at **line 88**, `fs.writeFileSync` at **line 90** |
+| `<dataDir>/intake-runs.json` | `createJsonIntakeStore` in [`intake-store.ts:69`](packages/core/src/store/sidecar/intake-store.ts) | `writeAll` at **line 91**, `fs.writeFileSync` at **line 93** |
+
+Each `writeAll` serializes the entire state as JSON and writes it atomically via **`fs.writeFileSync`**.
+
+---
+
+### 3. Persistent Embedding Cache
+
+**Location:** `<dataDir>/embeddings-cache/<modelId>/<relPath>.json` — one JSON file per source document, caching chunk vectors keyed by content SHA-256.
+
+**Write primitive:** `put` in [`packages/core/src/store/index/embedding-cache.ts:107-117`](packages/core/src/store/index/embedding-cache.ts) — calls **`fs.writeFileSync(recordPath(relPath), JSON.stringify(record), "utf8")`** at line 113. Fail-soft: wrapped in try/catch; a write failure is a no-op.
+
+---
+
+**Bottom line:** All three backends share the same Node.js byte-write primitive — **`fs.writeFileSync`** from `node:fs`. The vault backend adds a second primitive — **`execFileSync("git", ...)`** from `node:child_process` — to commit changes to the git history. No SQL, no HTTP-based remote storage, no other mechanism.

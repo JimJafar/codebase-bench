@@ -1,0 +1,35 @@
+Now I have all the information needed. Here is the complete answer:
+
+---
+
+## Score Signals in `buildHybridIndex`'s Fused Ranking
+
+The hybrid index produces a fused ranking from **three distinct score signals**, all computed inside the `search` method returned by `buildHybridIndex` in `packages/core/src/store/index/hybrid-index.ts`.
+
+### 1. Keyword Signal (BM25)
+- **Computing function:** `search` method of the `KeywordIndex` object, built by `buildKeywordIndex` in `packages/core/src/store/index/keyword-index.ts`
+- **How it works:** Okapi BM25 scoring — IDF-weighted, saturating term-frequency, length-normalized. Called as `keyword.search(query)` (line 110).
+
+### 2. Vector Signal (Cosine Similarity)
+- **Computing function:** `search` method of the `VectorIndex` object, built by `buildVectorIndex` in `packages/core/src/store/index/vector-index.ts`
+- **How it works:** Brute-force cosine similarity via `cosineSimilarity` (also in `packages/core/src/store/index/vector-index.ts`). Only hits with positive cosine scores are retained (line 112: `.filter((hit) => hit.score > 0)`). Called as `vector.search(queryVector)`.
+
+### 3. Phrase Signal (Exact Contiguous Match)
+- **Computing function:** `countContiguous` in `packages/core/src/store/index/hybrid-index.ts` (lines 68–82)
+- **How it works:** Counts how many times the query's token sequence appears as a contiguous run in each document's token sequence. Only active for multi-token queries (line 119: `if (queryTokens.length >= 2)`). Results are sorted by occurrence count descending.
+
+---
+
+### Fusion Method and Combination
+
+- **Fusion method:** **Reciprocal Rank Fusion (RRF)**
+- **Combining function:** The local `contribute` function (lines 131–135) inside the `search` method
+- **Default constant:** `rrfK` defaults to **60** (line 89: `const rrfK = options.rrfK ?? 60`)
+
+The RRF formula applied per signal list is:
+
+```
+1 / (rrfK + rank + 1)
+```
+
+where `rank` is the 0-based position in each signal's sorted hit list. The three calls to `contribute` (lines 136–138) accumulate these reciprocal rank scores into a single `fused` Map, which is then sorted by total score descending to produce the final ranking.

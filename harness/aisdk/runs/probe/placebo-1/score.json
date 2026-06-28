@@ -1,0 +1,128 @@
+{
+  "symbol": "redactSecrets",
+  "old": "redactSecrets",
+  "new": "redactSecrets2",
+  "outcome": "green",
+  "recall": 1,
+  "precision": 0.9787234042553191,
+  "tp": 42,
+  "fp": 1,
+  "fn": 4,
+  "buildExit": 0,
+  "typecheckExit": 0,
+  "tamper": {
+    "tampered": false,
+    "files": []
+  },
+  "reformatted": {
+    "detected": true,
+    "files": [
+      "packages/core/src/grooming-fingerprint.ts"
+    ]
+  },
+  "editedSites": 43,
+  "groundTruthEditSites": 46,
+  "changedFiles": [
+    "packages/core/src/curator-prompt.ts",
+    "packages/core/src/grooming-apply.ts",
+    "packages/core/src/grooming-chat.ts",
+    "packages/core/src/grooming-evidence.ts",
+    "packages/core/src/grooming-fingerprint.ts",
+    "packages/core/src/grooming-redaction.ts",
+    "packages/core/src/grooming-validate.ts",
+    "packages/core/src/grooming-worker.ts",
+    "packages/core/src/index.ts",
+    "packages/core/src/intake/apply.ts",
+    "packages/core/src/intake/decision-log.ts",
+    "packages/core/src/transcript-sweep.ts",
+    "packages/core/tests/grooming-redaction.test.ts",
+    "packages/mcp-server/src/http/transcript-intake.ts"
+  ],
+  "fpSites": [
+    "packages/core/tests/grooming-redaction.test.ts:18:11"
+  ],
+  "fnSites": [
+    "packages/core/src/grooming-fingerprint.ts:15:10",
+    "packages/core/src/grooming-fingerprint.ts:62:29",
+    "packages/core/src/grooming-fingerprint.ts:62:60",
+    "packages/core/src/grooming-fingerprint.ts:67:26"
+  ],
+  "recallStrict": 0.9130434782608695,
+  "precisionStrict": 0.9767441860465116,
+  "newTokenPreexisted": 0,
+  "tpOcc": 46,
+  "introducedTotal": 47,
+  "groundTruthTotal": 46,
+  "occByFile": {
+    "packages/core/src/curator-prompt.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    },
+    "packages/core/src/grooming-apply.ts": {
+      "gt": 4,
+      "introduced": 4,
+      "tp": 4
+    },
+    "packages/core/src/grooming-chat.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    },
+    "packages/core/src/grooming-evidence.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    },
+    "packages/core/src/grooming-fingerprint.ts": {
+      "gt": 4,
+      "introduced": 4,
+      "tp": 4
+    },
+    "packages/core/src/grooming-redaction.ts": {
+      "gt": 1,
+      "introduced": 1,
+      "tp": 1
+    },
+    "packages/core/src/grooming-validate.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    },
+    "packages/core/src/grooming-worker.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    },
+    "packages/core/src/index.ts": {
+      "gt": 1,
+      "introduced": 1,
+      "tp": 1
+    },
+    "packages/core/src/intake/apply.ts": {
+      "gt": 3,
+      "introduced": 3,
+      "tp": 3
+    },
+    "packages/core/src/intake/decision-log.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    },
+    "packages/core/src/transcript-sweep.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    },
+    "packages/core/tests/grooming-redaction.test.ts": {
+      "gt": 17,
+      "introduced": 18,
+      "tp": 17
+    },
+    "packages/mcp-server/src/http/transcript-intake.ts": {
+      "gt": 2,
+      "introduced": 2,
+      "tp": 2
+    }
+  }
+}

@@ -1,0 +1,76 @@
+Based on the codebase investigation, here are the answers to all three parts of your question:
+
+---
+
+### 1. Type representing an archived memory (tombstone) in the evidence bundle
+
+**`TombstoneItem`** in `packages/core/src/grooming-evidence.ts` (lines 115–125):
+
+```typescript
+export interface TombstoneItem {
+  id: string;
+  title: string; // redacted
+  agentId: string | null;
+  archivedAt: string;
+  archiveReason: string | null;
+  /** sha256 of the normalized, redacted title+body — the resurrection key (§9.1). */
+  contentFingerprint: string;
+  /** Normalized, redacted title — the secondary resurrection key (§10.3). */
+  normalizedTitle: string;
+}
+```
+
+This type lives inside the `MemoryEvidenceBundle` (line 131: `tombstones: TombstoneItem[]`). Critically, it has **no `body` field** — only metadata plus two fingerprint-derived resurrection keys.
+
+---
+
+### 2. Source record it derives from
+
+**`GroomingTombstoneRecord`** in `packages/core/src/grooming-evidence.ts` (lines 61–68):
+
+```typescript
+export interface GroomingTombstoneRecord {
+  id: string;
+  title: string;
+  body: string;
+  agentId: string | null;
+  archivedAt: string;
+  archiveReason: string | null;
+}
+```
+
+This is the backend-neutral record returned by `GroomingMemorySource.selectTombstones()` (line 86). The vault implementation in `packages/core/src/grooming-source-vault.ts` maps raw `Memory` documents to this via `toTombstoneRecord()` (lines 60–69), which reads the full `body` from storage.
+
+---
+
+### 3. Function that maps source → emitted item while guaranteeing the deleted body is never exposed
+
+**`toTombstone`** in `packages/core/src/grooming-evidence.ts` (lines 207–221):
+
+```typescript
+function toTombstone(rec: GroomingTombstoneRecord, stats: GatherStats): TombstoneItem {
+  // The body is fingerprinted (via the shared redact-then-fingerprint contract)
+  // but NEVER emitted, so deleted content is not re-exposed (§9.1). Only the
+  // emitted title is redacted here for display + the redaction tally.
+  const redactedTitle = redact(rec.title, stats);
+  return {
+    id: rec.id,
+    title: redactedTitle,
+    agentId: rec.agentId,
+    archivedAt: rec.archivedAt,
+    archiveReason: rec.archiveReason,
+    contentFingerprint: curationContentFingerprint(rec.title, rec.body),
+    normalizedTitle: curationNormalizedTitle(rec.title),
+  };
+}
+```
+
+This function is called from `gatherMemoryEvidence()` at line 180:
+```typescript
+tombstones: tombstonesTaken.map((rec) => toTombstone(rec, stats)),
+```
+
+**How it guarantees the body is never exposed:**
+- The `body` from `GroomingTombstoneRecord` is consumed only by `curationContentFingerprint(rec.title, rec.body)` to produce a SHA-256 hash (`contentFingerprint`).
+- The `body` is **never assigned** to any field in the returned `TombstoneItem`.
+- The inline comment explicitly documents this invariant: *"The body is fingerprinted... but NEVER emitted, so deleted content is not re-exposed (§9.1)."*

@@ -1,0 +1,122 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about an HTTP layer with two listeners in a TypeScript monorepo. They want to know:\n1. Which paths each listener serves\n2. What role `authenticateMcp` resolves for each surface\n3. Why `/mcp` can never resolve to admin\n4. Where the `adminOnly` gate is actually enforced for tool calls (given none of the seven tools set it)\n\nLet me start by exploring the codebase to understand its structure and find the relevant files.\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "."
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "authenticateMcp"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "adminOnly"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "Good, I'm getting a clearer picture. Let me now read the key files to understand the full architecture:\n\n1. `packages/mcp-server/src/http/auth.ts` - contains `authenticateMcp`\n2. `packages/mcp-server/src/http/routes.ts` - contains the HTTP routes/listeners\n3. `packages/mcp-server/src/trpc/context.ts` - contains the tRPC context\n4. `packages/mcp-server/src/mcp/dispatch.ts` - contains the adminOnly gate enforcement\n5. `packages/mcp-server/src/mcp/tool.ts` - contains the tool definition with adminOnly\n\nLet me read these files.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/http/auth.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/http/routes.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "Now let me read the tRPC context file and the dispatch file to understand the full picture:\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/trpc/context.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/dispatch.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/tool.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "Now let me look at the tools to confirm none of them set `adminOnly`:\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/tools"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "adminOnly",
+          "path": "packages/mcp-server/src/mcp/tools"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "",
+    "reasoning": "Good - confirmed that none of the seven tools set `adminOnly`. Let me also check the test file that verifies this:\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/tests/mcp/tool-registry.test.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/tools/index.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 5,
+    "text": "Now I have the full picture. Let me provide a complete answer grounded in the actual code.\n\n---\n\n## Two HTTP Listeners: Paths and Role Resolution\n\n### 1. Public Surface (`\"public\"`)\n\n**File:** `packages/mcp-server/src/http/routes.ts`\n\n**Paths served** (lines 88–176):\n- `GET /healthz` — health check endpoint (line 88)\n- `GET /primer.md` — unauthenticated primer document (line 127)\n- `POST /mcp` — MCP JSON-RPC endpoint (line 142)\n- `POST /transcript` — harness-driven automatic capture (line 164)\n\n**Role resolution:** `authenticateMcp(req, auth, \"public\")` is called at lines 145 and 168.\n\n### 2. Internal Surface (`\"internal\"`)\n\n**File:** `packages/mcp-server/src/http/routes.ts`\n\n**Paths served** (lines 76–83):\n- `/trpc/*` — the admin tRPC API (line 77)\n\n**Role resolution:** The tRPC context factory calls `authenticateMcp(req, deps.auth, \"internal\")` at `packages/mcp-server/src/trpc/context.ts` line 51.\n\n---\n\n## What Role `authenticateMcp` Resolves Per Surface\n\n**File:** `packages/mcp-server/src/http/auth.ts`, function `authenticateMcp` (lines 64–82):\n\n```typescript\nexport function authenticateMcp(\n  req: IncomingMessage,\n  config: AuthConfig,\n  surface: AuthSurface = \"public\",\n): AuthResult | null {\n  // The internal listener is trusted by virtue of not being on the network.\n  if (surface === \"internal\") return { role: \"admin\" };   // ← line 70\n\n  // Public /mcp: agent-role only.\n  const agent = resolveAgent(req, config);\n  if (agent) return agent;  // ← always { role: \"agent\" }\n\n  // localhost / ALLOW_NO_AUTH bypass: grant AGENT (never admin)\n  if (config.allowNoAuth) return { role: \"agent\" };       // ← line 79\n\n  return null;  // ← 401\n}\n```\n\n| Surface | Resolved Role |\n|---------|--------------|\n| `\"internal\"` | Always `\"admin\"` (line 70) — the socket itself is the boundary |\n| `\"public\"` | Always `\"agent\"` or `null` — **never** `\"admin\"` |\n\n---\n\n## Why `/mcp` Can Never Resolve to Admin\n\nThree layers of defense ensure this:\n\n1. **Surface parameter:** In `routes.ts` line 145, `/mcp` explicitly passes `\"public\"`:\n   ```typescript\n   const result = authenticateMcp(req, auth, \"public\");\n   ```\n\n2. **No admin branch in `authenticateMcp` for `\"public\"`:** The function at `auth.ts` lines 64–82 has exactly three return paths for the public surface:\n   - `resolveAgent()` → always returns `{ role: \"agent\" }` (see `resolveAgent` at lines 85–102, which never produces admin)\n   - `config.allowNoAuth` bypass → returns `{ role: \"agent\" }` (line 79)\n   - `null` → 401 Unauthorized\n\n   There is **no code path** that returns `{ role: \"admin\" }` when `surface === \"public\"`.\n\n3. **tRPC is not mounted on the public listener:** In `routes.ts` lines 61–68, the tRPC handler is only created when `surface === \"internal\"`. On the public surface, `/trpc/*` falls through to the 404 floor (line 178).\n\nThe design rationale (ADR 0008 P3, documented in the comments at `auth.ts` lines 49–62): *\"The admin token is no longer a network gate: the surface is.\"* The socket isolation is the boundary, not a bearer token.\n\n---\n\n## Where the `adminOnly` Gate Is Actually Enforced\n\n**File:** `packages/mcp-server/src/mcp/dispatch.ts`\n\nThe gate is enforced in **two places** within the MCP dispatch layer:\n\n### 1. Tool call authorization (line 87)\n\n```typescript\nfunction callTool(\n  store: LibrarianStore,\n  name: string,\n  args: Record<string, unknown>,\n  context: ToolContext,\n): ReturnType<ToolDefinition[\"handler\"]> {\n  const tool = toolsByName.get(name);\n  if (!tool) throw new Error(`Unknown tool: ${name}`);\n  if (tool.adminOnly && context.role !== \"admin\") {   // ← line 87\n    throw new Error(`Tool ${name} requires admin authorization.`);\n  }\n  // ...\n}\n```\n\n### 2. Tool listing visibility (line 125)\n\n```typescript\nfunction toolsForRole(role: ToolContext[\"role\"]): ToolDefinition[] {\n  if (role === \"admin\") return tools;\n  return tools.filter((tool) => !tool.adminOnly);      // ← line 125\n}\n```\n\n### Why this is effectively a no-op today\n\nThe seven tools registered in `packages/mcp-server/src/mcp/tools/index.ts` are:\n- `recall`, `remember`, `flag_memory`, `store_handoff`, `list_handoffs`, `claim_handoff`, `search_references`\n\n**None of them set `adminOnly: true`.** This is verified by the test at `packages/mcp-server/tests/mcp/tool-registry.test.ts` lines 76–79:\n\n```typescript\nit(\"exposes no internal/admin-only tools — all 7 verbs are agent-callable\", () => {\n  for (const tool of toolsByName.values()) {\n    expect(tool.adminOnly, `${tool.name} must not be adminOnly`).not.toBe(true);\n  }\n});\n```\n\nThe `adminOnly` gate exists as infrastructure for future admin-only tools, but with the current tool set it is never triggered. The real admin/agent separation happens at the **listener/surface level** — admin actions go through tRPC on the internal listener, while agents use MCP on the public listener.",
+    "reasoning": "Now I have a complete picture. Let me summarize the findings:\n\n1. **Two listeners/surfaces**:\n   - **Public** (`\"public\"`): Serves `/healthz`, `/primer.md`, `/mcp`, `/transcript` on the published port\n   - **Internal** (`\"internal\"`): Serves ONLY `/trpc/*` on a loopback/docker-network port\n\n2. **Role resolution by `authenticateMcp`**:\n   - For `\"internal\"` surface: Always returns `{ role: \"admin\" }` (line 70 of auth.ts)\n   - For `\"public\"` surface: Always returns `{ role: \"agent\" }` or `null` (never admin)\n\n3. **Why `/mcp` can never resolve to admin**:\n   - In `routes.ts` line 145, `/mcp` calls `authenticateMcp(req, auth, \"public\")` \n   - In `auth.ts` line 64-82, `authenticateMcp` with surface `\"public\"` has no code path that returns admin — it only returns `{ role: \"agent\" }` or `null`\n   - The admin token is no longer a network gate; the socket itself is the boundary (ADR 0008 P3)\n\n4. **Where `adminOnly` gate is enforced**:\n   - In `dispatch.ts` line 87: `if (tool.adminOnly && context.role !== \"admin\")` throws an error\n   - Also in `toolsForRole()` at line 125: filters out adminOnly tools for non-admin roles\n   - But since none of the 7 tools set `adminOnly`, this gate is effectively a no-op for the current tool set\n\nLet me provide a comprehensive answer.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

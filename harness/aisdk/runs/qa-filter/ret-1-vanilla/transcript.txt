@@ -1,0 +1,109 @@
+Based on my investigation of the codebase, here is the complete call chain for a `recall` MCP tool query, in call order:
+
+---
+
+## 1. MCP Tool Handler
+
+**`handler`** in `packages/mcp-server/src/mcp/tools/recall.ts` (line 27)
+
+The entry point. It:
+- Calls `scopeAgentArgs(args, context)` to normalize caller identity
+- Calls `store.recall(scoped)` to execute the hybrid recall
+
+---
+
+## 2. Store Recall (Index-Build Seam)
+
+**`storeRecall`** (local function) in `packages/core/src/store/librarian-store.ts` (line 324)
+
+This is the **index-build seam**. It:
+- Checks if there's a query (filter-only falls back to keyword search)
+- Calls `corpusIndex()` (line 276) which lazily builds/caches the index via `buildCorpusIndex()`
+- Calls `recallMemories(...)` with the built index
+
+**`buildCorpusIndex`** in `packages/core/src/store/corpus-index.ts` (line 74)
+
+The actual index builder. It:
+- Parses all active memory documents from the vault
+- Calls `buildHybridIndex(docs, embedder)` (line 112) — builds keyword + vector indexes
+- Calls `buildLinkGraph(...)` (line 116) — builds the wikilink adjacency graph
+- Returns a `CorpusIndex` whose `recall` method delegates to `recallFromIndex`
+
+---
+
+## 3. Recall Memories (Post-Filter)
+
+**`recallMemories`** in `packages/core/src/store/corpus-index.ts` (line 247)
+
+Over-fetches from the index (4× the limit, minimum 24), then:
+- Calls `deps.index.recall(query, ...)` → `recallFromIndex`
+- Applies any-match tag filtering on the returned hits
+- Resolves hit IDs to full `Memory` objects via `deps.getMemory()`
+- Bounds to the requested limit
+
+---
+
+## 4. Recall From Index (Fusion + Backlink Expansion)
+
+**`recallFromIndex`** in `packages/core/src/store/index/recall.ts` (line 41)
+
+This function performs both the **fusion step** and the **backlink-expansion step**:
+
+### Fusion Step (line 50):
+- Calls `deps.hybrid.search(query, ...)` → the `search` method on `HybridIndex`
+
+### Backlink-Expansion Step (lines 54–68):
+- For each direct match, calls `deps.linkGraph.neighbors(hit.id)` to get 1-hop neighbours
+- Scores neighbours at `hit.score × decay` (default 0.5)
+- Merges neighbours into the result set, keeping the strongest backlink path
+
+---
+
+## 5. Hybrid Index Search (RRF Fusion)
+
+**`search`** method returned by **`buildHybridIndex`** in `packages/core/src/store/index/hybrid-index.ts` (line 104)
+
+The **RRF fusion** implementation. It:
+- Embeds the query via `embedder.embedQuery(query)` or `embedder.embed(query)` (line 107)
+- Calls `keyword.search(query)` → BM25 keyword hits (line 110)
+- Calls `vector.search(queryVector)` → cosine similarity hits (line 112)
+- Computes exact-phrase signal via `tokenize(query)` and `countContiguous` (lines 117–125)
+- Fuses all three ranked lists via RRF using the `contribute` helper (lines 131–138): `score = Σ 1/(k + rank)`
+
+---
+
+## 6. Shared Tokenizer
+
+**`tokenize`** in `packages/core/src/store/memory-tokenize.ts` (line 9)
+
+The shared tokenizer called at multiple points:
+- During index build: `buildKeywordIndex` calls `tokenize(doc.text)` (line 38 of `keyword-index.ts`)
+- During index build: `buildHybridIndex` calls `tokenize(doc.text)` for phrase indexing (line 98)
+- During search: `buildHybridIndex.search` calls `tokenize(query)` for phrase matching (line 117)
+- During search: `buildKeywordIndex.search` calls `tokenize(query)` for BM25 scoring (line 59 of `keyword-index.ts`)
+- During embedding: `createHashEmbedder.embed` calls `tokenize(text)` (line 43)
+
+It lowercases, strips to `[a-z0-9_./-]`, drops tokens ≤2 chars, and removes stopwords.
+
+---
+
+## Summary Call Chain
+
+```
+handler (recall.ts:27)
+  → scopeAgentArgs (visibility.ts:22)
+  → storeRecall (librarian-store.ts:324)
+      → corpusIndex() → buildCorpusIndex (corpus-index.ts:74)
+          → buildHybridIndex (hybrid-index.ts:84)
+              → buildKeywordIndex (keyword-index.ts:30) → tokenize (memory-tokenize.ts:9)
+              → buildVectorIndex (vector-index.ts:30)
+          → buildLinkGraph (link-graph.ts:30)
+      → recallMemories (corpus-index.ts:247)
+          → recallFromIndex (recall.ts:41)
+              → hybrid.search (hybrid-index.ts:104)  [FUSION STEP]
+                  → keyword.search → tokenize
+                  → vector.search
+                  → tokenize (phrase signal)
+                  → RRF contribute (lines 131-138)
+              → linkGraph.neighbors (recall.ts:59)  [BACKLINK-EXPANSION STEP]
+```

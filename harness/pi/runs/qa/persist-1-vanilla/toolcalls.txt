@@ -1,0 +1,4 @@
+   8 read
+   1 find
+   1 bash
+   1 grep

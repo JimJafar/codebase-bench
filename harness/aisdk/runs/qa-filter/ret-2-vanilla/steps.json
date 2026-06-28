@@ -1,0 +1,57 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about a function called `buildHybridIndex` and its search functionality. They want to know:\n1. Every distinct score signal that contributes to the fused ranking\n2. The function that computes each signal\n3. The function that combines them\n4. The fusion method and its default constant\n\nLet me start by searching for `buildHybridIndex` in the codebase.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "buildHybridIndex"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "Let me read the main hybrid-index.ts file to understand the structure.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/hybrid-index.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "Let me also examine the keyword and vector index search functions to confirm the signal computation:\n\n",
+    "reasoning": "Now I have a clear picture. Let me trace through the code to identify:\n\n1. The distinct score signals that contribute to the fused ranking\n2. The function that computes each signal\n3. The function that combines them\n4. The fusion method and its default constant\n\nFrom the code:\n\n**Three distinct score signals:**\n\n1. **Keyword signal** - computed by `keyword.search(query)` where `keyword` is built by `buildKeywordIndex` (from `./keyword-index.js`)\n2. **Vector signal** - computed by `vector.search(queryVector)` where `vector` is built by `buildVectorIndex` (from `./vector-index.js`)\n3. **Exact-phrase signal** - computed by `countContiguous(toks, queryTokens)` which counts contiguous occurrences of query tokens in document tokens\n\n**The function that combines them:**\nThe `contribute` function (local to the `search` method) adds RRF scores for each hit list.\n\n**Fusion method:**\nReciprocal Rank Fusion (RRF) - as stated in the comment on line 2 and line 127-129.\n\n**Default constant:**\n`rrfK` defaults to `60` (line 89: `const rrfK = options.rrfK ?? 60;`)\n\nLet me also check the keyword-index.ts and vector-index.ts to confirm the search functions.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/keyword-index.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/vector-index.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "Based on my investigation of the codebase, here is the complete breakdown of the fused ranking in `buildHybridIndex`'s search:\n\n## Three Distinct Score Signals\n\n| Signal | Computing Function | File |\n|--------|-------------------|------|\n| **Keyword (BM25)** | `search` method returned by `buildKeywordIndex` | `packages/core/src/store/index/keyword-index.ts` |\n| **Vector (cosine similarity)** | `search` method returned by `buildVectorIndex`, which internally calls `cosineSimilarity` | `packages/core/src/store/index/vector-index.ts` |\n| **Exact-phrase (contiguous token match)** | `countContiguous` | `packages/core/src/store/index/hybrid-index.ts` |\n\n### Signal Details\n\n1. **Keyword signal** (`buildKeywordIndex` → `search` in `keyword-index.ts`): Scores documents using **Okapi BM25** — IDF-weighted, saturating term-frequency with length normalization (parameters `K1 = 1.2`, `B = 0.75`).\n\n2. **Vector signal** (`buildVectorIndex` → `search` in `vector-index.ts`): Computes **cosine similarity** between the query embedding and each document embedding via `cosineSimilarity`. Only hits with positive cosine scores are retained (line 112: `.filter((hit) => hit.score > 0)`).\n\n3. **Exact-phrase signal** (`countContiguous` in `hybrid-index.ts`): Counts how many times the query's tokens appear as a **contiguous run** in each document's token sequence. Only active for multi-token queries (line 119: `if (queryTokens.length >= 2)`).\n\n## Fusion Function\n\nThe three ranked hit lists are combined by the **`contribute`** function — a local helper inside the `search` method of the returned `HybridIndex` object (lines 131–135 in `hybrid-index.ts`):\n\n```typescript\nconst contribute = (hits: { id: string }[]): void => {\n  hits.forEach((hit, rank) => {\n    fused.set(hit.id, (fused.get(hit.id) ?? 0) + 1 / (rrfK + rank + 1));\n  });\n};\n```\n\nIt is called sequentially for each signal:\n```typescript\ncontribute(keywordHits);\ncontribute(vectorHits);\ncontribute(phraseHits);\n```\n\n## Fusion Method and Default Constant\n\n- **Method**: **Reciprocal Rank Fusion (RRF)** — a document's fused score is the sum of `1 / (k + rank)` across all ranked lists it appears in (documented in lines 2–4 and 127–129).\n- **Default constant**: `rrfK` defaults to **`60`** (line 89: `const rrfK = options.rrfK ?? 60;`).",
+    "reasoning": "Now I have all the information I need to provide a complete answer. Let me summarize:\n\n**Three distinct score signals:**\n\n1. **Keyword signal** — computed by `search` method returned by `buildKeywordIndex` in `packages/core/src/store/index/keyword-index.ts`. Uses Okapi BM25 scoring.\n\n2. **Vector signal** — computed by `search` method returned by `buildVectorIndex` in `packages/core/src/store/index/vector-index.ts`. Uses `cosineSimilarity` to compute cosine similarity scores.\n\n3. **Exact-phrase signal** — computed by `countContiguous` function in `packages/core/src/store/index/hybrid-index.ts`. Counts contiguous occurrences of query tokens in document tokens.\n\n**The function that combines them:**\nThe `contribute` function (a local function inside the `search` method of the returned `HybridIndex` object in `packages/core/src/store/index/hybrid-index.ts`).\n\n**Fusion method:**\nReciprocal Rank Fusion (RRF) — the formula is `1 / (k + rank)` where rank is 0-based (so effectively `1 / (rrfK + rank + 1)`).\n\n**Default constant:**\n`rrfK` defaults to `60` (line 89: `const rrfK = options.rrfK ?? 60;`)\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

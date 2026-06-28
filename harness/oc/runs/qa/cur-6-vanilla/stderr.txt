@@ -1,0 +1,14 @@
+[0m
+> build · Qwen3.6-27B-Q5-MTP-TP
+[0m
+[0m✱ [0mGrep "groom"[90m 100 matches[0m
+[0m✱ [0mGrep "redact"[90m 100 matches[0m
+[0m✱ [0mGrep "secret.*reject|reject.*secret"[90m 9 matches[0m
+[0m✱ [0mGlob "packages/core/src/grooming*.ts"[90m 16 matches[0m
+[0m✱ [0mGlob "packages/core/src/curator*.ts"[90m 5 matches[0m
+[0m→ [0mRead packages/core/src/grooming-redaction.ts
+[0m→ [0mRead packages/core/src/grooming-validate.ts
+[0m→ [0mRead packages/core/src/grooming-evidence.ts
+[0m→ [0mRead packages/core/src/curator-prompt.ts
+[0m→ [0mRead packages/core/src/grooming-apply.ts
+[0m→ [0mRead packages/core/src/grooming-worker.ts

@@ -1,0 +1,138 @@
+Now I have the full picture. Here's the complete answer:
+
+---
+
+## Two HTTP Listeners
+
+The binary entrypoint `packages/mcp-server/src/bin/http.ts` creates two `node:http` servers via the `createHttpServer()` factory in `packages/mcp-server/src/http/server.ts`:
+
+### 1. Public Listener (lines 187–193)
+
+```typescript
+const publicServer = createHttpServer({ ..., surface: "public" });
+```
+
+Binds to `LIBRARIAN_HOST:LIBRARIAN_PORT` (default `127.0.0.1:3838`). This is the **published, agent-facing port**.
+
+**Paths served** (in `packages/mcp-server/src/http/routes.ts`):
+
+| Path | Auth | Methods |
+|------|------|---------|
+| `/healthz` | None (public probe) | GET |
+| `/primer.md` | None (public document) | GET |
+| `/mcp` | Agent token required | GET (info), POST (JSON-RPC) |
+| `/transcript` | Agent token required | POST |
+| `/trpc/*` | — | **404** (deliberately not served) |
+| Everything else | — | 404 |
+
+### 2. Internal Listener (lines 194–200)
+
+```typescript
+const internalServer = createHttpServer({ ..., surface: "internal" });
+```
+
+Binds to `LIBRARIAN_TRPC_HOST:LIBRARIAN_TRPC_PORT` (default `127.0.0.1:3840`). This listener is **never published** — loopback only.
+
+**Paths served**:
+
+| Path | Auth | Methods |
+|------|------|---------|
+| `/trpc/*` | None (trusted by isolation) | All (tRPC) |
+| Everything else | — | 404 |
+
+The internal listener starts first (line 418), then the public listener (line 425) which also owns the scheduler boot scans.
+
+---
+
+## What `authenticateMcp` Resolves
+
+The function `authenticateMcp` in `packages/mcp-server/src/http/auth.ts` (lines 64–82) resolves the role **entirely by surface** (ADR 0008 P3):
+
+```typescript
+export function authenticateMcp(
+  req: IncomingMessage,
+  config: AuthConfig,
+  surface: AuthSurface = "public",
+): AuthResult | null {
+  // Internal surface: trusted by virtue of not being on the network.
+  if (surface === "internal") return { role: "admin" };
+
+  // Public surface: agent-role only.
+  const agent = resolveAgent(req, config);
+  if (agent) return agent;
+
+  // Localhost bypass: grant AGENT (never admin).
+  if (config.allowNoAuth) return { role: "agent" };
+
+  return null;
+}
+```
+
+- **`"internal"` surface** → always `{ role: "admin" }` with **no bearer token check**. The socket itself (loopback-only) is the security boundary.
+- **`"public"` surface** → **never** resolves to `admin`. It tries, in order:
+  1. Per-agent token map (`LIBRARIAN_AGENT_TOKENS`) — timing-safe compare via `timingSafeEqual()` (line 153)
+  2. Single env token (`LIBRARIAN_AGENT_TOKEN`) — timing-safe compare
+  3. DB-minted token via `verifyDbToken()` (dashboard-created) — always agent-role
+  4. Localhost bypass (`allowNoAuth`) — grants `agent` only
+  5. Nothing matches → `null` (401)
+
+The `adminToken` field in `AuthConfig` is **no longer a network gate**. As documented in the JSDoc (lines 14–18), it only seeds the tRPC context's `adminToken` for the dashboard's `auth.enable` timing-safe compare. It plays no role in `authenticateMcp`.
+
+---
+
+## Why `/mcp` Can Never Resolve to Admin
+
+Three layers of defense ensure this:
+
+1. **The route handler** (`packages/mcp-server/src/http/routes.ts`, line 145) calls `authenticateMcp(req, auth, "public")` — hardcoding the `"public"` surface. The `"public"` branch in `authenticateMcp` has **no code path** that returns `{ role: "admin" }`. The only `admin` return is gated behind `surface === "internal"` (line 70), which can never match.
+
+2. **The tRPC handler is not mounted** on the public surface. In `routes.ts` (lines 61–68), the tRPC adapter is only created when `surface === "internal"`. On the public listener, a request to `/trpc/*` falls through to the 404 floor (line 178).
+
+3. **The internal listener never serves `/mcp`**. When `surface === "internal"`, the route handler (lines 76–84) dispatches only to `/trpc/*` and 404s everything else — including `/mcp`.
+
+So `/mcp` → public listener only → `authenticateMcp(..., "public")` → agent or null. Admin is structurally impossible.
+
+---
+
+## Where `adminOnly` Is Actually Enforced
+
+The `adminOnly` gate exists in two places in `packages/mcp-server/src/mcp/dispatch.ts`:
+
+### 1. Call-time gate (`callTool`, lines 87–89)
+
+```typescript
+if (tool.adminOnly && context.role !== "admin") {
+  throw new Error(`Tool ${name} requires admin authorization.`);
+}
+```
+
+### 2. Visibility filter (`toolsForRole`, lines 123–126)
+
+```typescript
+function toolsForRole(role: ToolContext["role"]): ToolDefinition[] {
+  if (role === "admin") return tools;
+  return tools.filter((tool) => !tool.adminOnly);
+}
+```
+
+This controls what appears in the `tools/list` response — non-admin callers don't even see `adminOnly` tools.
+
+### Why it's never triggered
+
+The `adminOnly` property is defined on the `ToolDefinition` interface (`packages/mcp-server/src/mcp/tool.ts`, line 33) as optional:
+
+```typescript
+adminOnly?: boolean;
+```
+
+**None of the seven tools sets it.** The test in `packages/mcp-server/tests/mcp/tool-registry.test.ts` (line 76–80) actively asserts this invariant:
+
+```typescript
+it("exposes no internal/admin-only tools — all 7 verbs are agent-callable", () => {
+  for (const tool of toolsByName.values()) {
+    expect(tool.adminOnly, `${tool.name} must not be adminOnly`).not.toBe(true);
+  }
+});
+```
+
+The seven tools — `recall`, `remember`, `flagMemory`, `storeHandoff`, `listHandoffs`, `claimHandoff`, `searchReferences` (registered in `packages/mcp-server/src/mcp/tools/index.ts`) — are all agent-callable by design. The `adminOnly` gate is infrastructure: it exists so that if a future tool needs admin-only access, the enforcement machinery is already in place. But today, all seven MCP tools are equally accessible to any authenticated agent.

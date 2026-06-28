@@ -1,0 +1,10 @@
+{"t":1782664337155,"tool":"list_dir","path":"."}
+{"t":1782664338829,"tool":"list_dir","path":"packages"}
+{"t":1782664340321,"tool":"grep","pattern":"tokenize"}
+{"t":1782664343900,"tool":"read_file","path":"packages/core/src/store/memory-tokenize.ts"}
+{"t":1782664345455,"tool":"read_file","path":"packages/core/src/constants.ts"}
+{"t":1782664351126,"tool":"read_file","path":"packages/core/src/store/index/keyword-index.ts"}
+{"t":1782664351126,"tool":"read_file","path":"packages/core/src/store/index/reference-section.ts"}
+{"t":1782664351127,"tool":"read_file","path":"packages/core/src/store/index/hybrid-index.ts"}
+{"t":1782664356900,"tool":"read_file","path":"packages/core/src/store/markdown/markdown-memory-store.ts"}
+{"t":1782664368534,"tool":"read_file","path":"packages/core/tests/store/index/recall.test.ts"}

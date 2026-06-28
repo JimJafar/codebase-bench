@@ -1,0 +1,17 @@
+{"t":1782663739961,"tool":"list_dir","path":"."}
+{"t":1782663739966,"tool":"grep","pattern":"LibrarianStore"}
+{"t":1782663747656,"tool":"read_file","path":"packages/core/src/store/librarian-store.ts"}
+{"t":1782663758959,"tool":"list_dir","path":"packages/core/src/store"}
+{"t":1782663762193,"tool":"list_dir","path":"packages/core/src/store/git"}
+{"t":1782663762193,"tool":"list_dir","path":"packages/core/src/store/sidecar"}
+{"t":1782663762193,"tool":"read_file","path":"packages/core/src/store/corpus/index.ts"}
+{"t":1782663765446,"tool":"read_file","path":"packages/core/src/store/git/sync-git-ops.ts"}
+{"t":1782663765446,"tool":"read_file","path":"packages/core/src/store/corpus/vault.ts"}
+{"t":1782663765446,"tool":"read_file","path":"packages/core/src/store/sidecar/settings-store.ts"}
+{"t":1782663776720,"tool":"list_dir","path":"packages/core/src/store/index"}
+{"t":1782663776720,"tool":"read_file","path":"packages/core/src/store/sidecar/curation-store.ts"}
+{"t":1782663776720,"tool":"read_file","path":"packages/core/src/store/sidecar/intake-store.ts"}
+{"t":1782663785672,"tool":"read_file","path":"packages/core/src/store/index/embedding-cache.ts"}
+{"t":1782663791206,"tool":"list_dir","path":"packages/core/src/store/markdown"}
+{"t":1782663791207,"tool":"read_file","path":"packages/core/src/store/vault-files.ts"}
+{"t":1782663816088,"tool":"grep","pattern":"fs\\.writeFileSync"}

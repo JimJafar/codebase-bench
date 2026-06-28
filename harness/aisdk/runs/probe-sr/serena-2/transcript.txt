@@ -1,0 +1,26 @@
+The rename is complete. Here's a summary of all the changes made:
+
+**Files modified:**
+
+1. **`packages/core/src/store/corpus-index.ts`** (line 161):
+   - Renamed function definition from `searchReferences` to `searchReferences2`
+
+2. **`packages/core/src/index.ts`** (line 463):
+   - Updated re-export from `searchReferences` to `searchReferences2`
+
+3. **`packages/core/src/store/librarian-store.ts`** (line 20):
+   - Updated import with alias: `searchReferences as searchVaultReferences` → `searchReferences2 as searchVaultReferences` (alias preserved)
+
+4. **`packages/core/tests/store/reference-search.test.ts`**:
+   - Updated import (line 18): `searchReferences` → `searchReferences2`
+   - Updated all 12 function call sites to use `searchReferences2`
+
+5. **`packages/core/tests/store/corpus-index.test.ts`**:
+   - Updated import (line 15): `searchReferences` → `searchReferences2`
+   - Updated 2 function call sites to use `searchReferences2`
+
+**Not renamed (correctly left unchanged):**
+- Interface method `searchReferences` in `LibrarianStore` interface (`librarian-store.ts:84`)
+- Method property `searchReferences` in object literal (`librarian-store.ts:344`)
+- Comments and test description strings mentioning `searchReferences`
+- Other unrelated `searchReferences` in the MCP server, tRPC procedures, and dashboard actions

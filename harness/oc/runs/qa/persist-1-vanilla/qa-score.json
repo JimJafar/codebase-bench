@@ -1,0 +1,52 @@
+{
+  "qid": "persist-1",
+  "subsystem": "persistence",
+  "difficulty": "hard",
+  "recall": 0.6,
+  "precision": 0.0909,
+  "requiredTotal": 5,
+  "citedRequiredCount": 3,
+  "citedDictCount": 33,
+  "citedRequired": [
+    "writeText",
+    "writeAll",
+    "put"
+  ],
+  "missed": [
+    "createLibrarianStore",
+    "commitAll"
+  ],
+  "extraCited": [
+    "cache",
+    "CacheRecord",
+    "chunk",
+    "ciphertext",
+    "commits",
+    "contentHash",
+    "entries",
+    "files",
+    "index",
+    "intake",
+    "items",
+    "level",
+    "memories",
+    "modelDir",
+    "other",
+    "owner",
+    "pattern",
+    "record",
+    "recordPath",
+    "relPath",
+    "secret",
+    "settings",
+    "state",
+    "store",
+    "value",
+    "vault",
+    "Vault",
+    "vector",
+    "version",
+    "within",
+    "writeDocument"
+  ]
+}

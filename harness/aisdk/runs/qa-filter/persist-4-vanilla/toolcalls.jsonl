@@ -1,0 +1,11 @@
+{"t":1782661934497,"tool":"grep","pattern":"whole.?vault"}
+{"t":1782661934498,"tool":"grep","pattern":"guarded"}
+{"t":1782661934498,"tool":"grep","pattern":"vault.*restore|restore.*vault"}
+{"t":1782661947339,"tool":"read_file","path":"packages/core/src/store/vault-restore.ts"}
+{"t":1782661947339,"tool":"read_file","path":"packages/core/src/curator-pause.ts"}
+{"t":1782661947339,"tool":"read_file","path":"packages/core/src/store/git/git-history.ts"}
+{"t":1782661958644,"tool":"read_file","path":"packages/mcp-server/src/trpc/activity.ts"}
+{"t":1782661958647,"tool":"read_file","path":"packages/core/src/store/librarian-store.ts"}
+{"t":1782661971170,"tool":"read_file","path":"packages/core/src/intake-tick.ts"}
+{"t":1782661971170,"tool":"read_file","path":"packages/core/src/grooming-tick.ts"}
+{"t":1782661979735,"tool":"read_file","path":"packages/core/tests/store/vault-restore.test.ts"}

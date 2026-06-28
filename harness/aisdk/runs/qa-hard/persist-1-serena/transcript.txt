@@ -1,0 +1,89 @@
+Based on my investigation of the `LibrarianStore` implementation, here are the **three distinct durable storage backends** and their lowest-level write primitives:
+
+---
+
+## 1. Markdown Vault (Git-tracked knowledge files)
+
+**Location:** `<dataDir>/vault/` — contains memories, handoffs, inbox items, references, primer, and curator addenda as `.md` files.
+
+**Lowest-level write function:** `writeText()` inside `createVault()` in `packages/core/src/store/corpus/vault.ts` (line 95-99):
+
+```typescript
+function writeText(relPath: string, content: string): void {
+  const abs = within(relPath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, "utf8");  // ← the actual byte write
+}
+```
+
+The real write primitive is **`fs.writeFileSync()`** from Node.js `node:fs`. All vault mutations (memories, handoffs, inbox submissions, primer updates, addendum writes) flow through this function.
+
+---
+
+## 2. Git Repository (Version control metadata)
+
+**Location:** `<dataDir>/vault/.git/` — tracks all vault file history, commits, refs, and objects.
+
+**Lowest-level write function:** The internal `git()` closure inside `createSyncGitOps()` in `packages/core/src/store/git/sync-git-ops.ts` (line 84-94):
+
+```typescript
+const git = (args: string[], env?: NodeJS.ProcessEnv): string =>
+  execFileSync("git", args, {
+    cwd: opts.cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    ...(env ? { env: { ...process.env, ...env } } : {}),
+  });
+```
+
+The real write primitive is **`execFileSync("git", ...)`** from Node.js `node:child_process`. Every `git commit`, `git add`, `git push`, and `git checkout` operation shells out to the `git` binary, which writes to the `.git` directory.
+
+---
+
+## 3. JSON Sidecar Files (Settings, curation, and intake bookkeeping)
+
+**Location:** Files outside the vault at the data directory root:
+- `<dataDir>/settings.json` — admin settings and encrypted secrets
+- `<dataDir>/curation-runs.json` — grooming run/operation records
+- `<dataDir>/intake-runs.json` — intake sweep decision log
+
+**Lowest-level write function:** `writeAll()` inside each JSON store factory:
+
+- **Settings:** `writeAll()` in `createJsonSettingsStore()` at `packages/core/src/store/sidecar/settings-store.ts` (line 46-55):
+  ```typescript
+  function writeAll(map: Record<string, SettingEntry>): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(map, null, 2)}\n`, {
+      encoding: "utf8",
+      mode: 0o600,  // owner-only for secret safety
+    });
+  }
+  ```
+
+- **Curation:** `writeAll()` in `createJsonCurationStore()` at `packages/core/src/store/sidecar/curation-store.ts` (line 88-91):
+  ```typescript
+  function writeAll(data: CurationData): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  }
+  ```
+
+- **Intake:** `writeAll()` in `createJsonIntakeStore()` at `packages/core/src/store/sidecar/intake-store.ts` (line 91-94):
+  ```typescript
+  function writeAll(data: IntakeData): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  }
+  ```
+
+The real write primitive is **`fs.writeFileSync()`** from Node.js `node:fs` (same syscall as the vault, but writing JSON to separate sidecar files).
+
+---
+
+## Summary Table
+
+| Backend | Physical Location | Write Primitive | Defined In |
+|---------|-------------------|-----------------|------------|
+| Markdown Vault | `<dataDir>/vault/*.md` | `fs.writeFileSync()` | `writeText()` in `vault.ts` |
+| Git Repository | `<dataDir>/vault/.git/` | `execFileSync("git", ...)` | `git()` closure in `sync-git-ops.ts` |
+| JSON Sidecars | `<dataDir>/*.json` | `fs.writeFileSync()` | `writeAll()` in `settings-store.ts`, `curation-store.ts`, `intake-store.ts` |

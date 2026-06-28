@@ -1,0 +1,97 @@
+Now I have a complete picture. Here is the thorough walkthrough:
+
+---
+
+## `decideApplication` Precedence Walkthrough
+
+The function lives in `packages/core/src/curator-apply-policy.ts` at lines 39–45:
+
+```ts
+export function decideApplication(input: ApplyDecisionInput): ApplyDecision {
+  if (input.operation === "noop") return "skip";
+  if (input.forceProposal === true) return "propose";
+  if (input.targetRequiresApproval) return "propose";
+  if (input.operation === "archive" || input.operation === "split") return "propose";
+  return input.confidence >= input.threshold ? "apply" : "propose";
+}
+```
+
+### Precedence Order (short-circuit conditions before confidence)
+
+The conditions are evaluated **top-to-bottom**, each short-circuiting the rest:
+
+| Priority | Condition | Verdict | Line |
+|----------|-----------|---------|------|
+| 1 | `operation === "noop"` | **`skip`** | 40 |
+| 2 | `forceProposal === true` | **`propose`** | 41 |
+| 3 | `targetRequiresApproval` | **`propose`** | 42 |
+| 4 | `operation === "archive" \|\| "split"` | **`propose`** | 43 |
+| 5 | `confidence >= threshold` | **`apply`** (else `propose`) | 44 |
+
+**Key observations:**
+- `noop` is the **only** path to `skip` — it short-circuits before anything else, including `forceProposal`.
+- `forceProposal` (an ADR 0004 submission-level hint) short-circuits before `targetRequiresApproval` and operation-type checks.
+- `targetRequiresApproval` (a memory-level flag) short-circuits before the archive/split gate.
+- `archive` and `split` are the **only two operations that destroy or restructure information** — they always propose regardless of confidence (per the module comment at lines 8–9).
+
+### Which op types auto-apply?
+
+Only **`create`**, **`update`**, and **`merge`** can ever reach the confidence gate on line 44 and auto-apply. The other three types are structurally blocked:
+
+- `noop` → always `skip` (line 40)
+- `archive` → always `propose` (line 43)
+- `split` → always `propose` (line 43)
+
+This is enforced defensively in both callers:
+- `packages/core/src/intake/apply.ts:250-255` — the `apply` switch has a fallthrough for `archive`/`split`/`noop` that returns `skipped` with a comment: *"decideApplication routes these to propose/skip, never apply"*.
+- `packages/core/src/grooming-apply.ts:173-177` — `applyOp()` throws `Error(\`${op.type} is never auto-applied\`)` for `archive`/`split`/`noop`.
+
+### Where the threshold comes from
+
+The threshold is read via `readApplyConfidenceThreshold()` (`curator-apply-policy.ts:72-77`):
+
+```ts
+export function readApplyConfidenceThreshold(store: LlmConnectionReader): number {
+  return (
+    parseThreshold(store.getSetting(APPLY_CONFIDENCE_THRESHOLD_KEY)) ??
+    DEFAULT_APPLY_CONFIDENCE_THRESHOLD
+  );
+}
+```
+
+- **Setting key**: `curator.apply.confidence_threshold` (constant `APPLY_CONFIDENCE_THRESHOLD_KEY` at line 50)
+- **Default**: `0.8` (constant `DEFAULT_APPLY_CONFIDENCE_THRESHOLD` at line 53, per spec §15.3)
+
+### How corrupt stored values are handled
+
+`parseThreshold()` (`curator-apply-policy.ts:55-61`) validates the raw string:
+
+```ts
+function parseThreshold(raw: string | null): number | null {
+  if (raw === null) return null;
+  const n = Number(raw);
+  // A corrupt or out-of-range stored value must never widen auto-apply — fall
+  // back to the default rather than honouring it.
+  return Number.isFinite(n) && n >= 0 && n <= 1 ? n : null;
+}
+```
+
+A corrupt value (non-numeric like `"nope"`, out-of-range like `"1.5"` or `"-1"`, or `NaN`) returns `null`, which triggers the `??` fallback to `0.8`. The comment at line 58–59 is explicit: **"A corrupt or out-of-range stored value must never widen auto-apply"** — the policy is conservative, defaulting to the safe 0.8 threshold rather than honouring a potentially dangerous value.
+
+This is tested in `packages/core/tests/curator-apply-policy.test.ts:155-165`.
+
+### Why this is the only place `apply`/`propose`/`skip` is decided
+
+The module header (`curator-apply-policy.ts:1-3`) states the design invariant:
+
+> *"The ONE curator apply rule (rethink D13, spec §5.3). Every apply/propose/skip verdict in the system — intake apply (`intake/apply.ts`) and grooming apply (`grooming-apply.ts`) — is produced HERE and nowhere else."*
+
+Both callers are **pure executors** of the verdict:
+
+1. **`applyIntakeJudgment()`** in `packages/core/src/intake/apply.ts:163` calls `decideApplication()` and then branches on the result (`skip` → return `skipped`; `propose` → file proposal; `apply` → execute mutation).
+
+2. **`applyOperations()`** in `packages/core/src/grooming-apply.ts:109` calls `decideApplication()` per validated operation and then routes to `proposeOp()` or `applyOp()` accordingly.
+
+The decision is centralized because two of its inputs — `targetRequiresApproval` (read from the store at apply time) and `forceProposal` (an upstream submission hint) — only exist at apply time, not at judge time. This is noted in the intake apply header (`intake/apply.ts:8-9`):
+
+> *"The decision is made HERE (not in the judge step) because two of its inputs only exist at apply time: the target memory's requires_approval flag and the submission's forceProposal hint."*

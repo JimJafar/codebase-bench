@@ -1,0 +1,91 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user wants me to trace the flow of a `searchReferences` call in this codebase. I need to understand:\n1. How reference files become chunks\n2. How each chunk's vector is resolved (and when the embedding cache is consulted)\n3. How chunks are ranked\n4. How the per-file best-chunk result set with char offsets is produced\n5. Name each function and the limit-clamping helper\n\nLet me start by searching for `searchReferences` in the codebase.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "searchReferences"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "The main implementation is in `packages/core/src/store/corpus-index.ts`. Let me read that file to understand the `searchReferences` function.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/corpus-index.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "Now I have the main `searchReferences` function. Let me trace through the key functions it calls:\n\n1. `vault.listMarkdown(REFERENCES_DIR)` - lists reference files\n2. `vault.readText(relPath)` - reads each file\n3. `chunkReference(content)` - splits file into chunks\n4. `embedChunksWithCache(cache, embedder, relPath, content, chunks.map(...))` - resolves vectors with cache\n5. `buildHybridIndex(chunkDocs, embedder)` - builds the index\n6. `index.search(query)` - ranks chunks\n7. `clampReferenceLimit(options.limit)` - clamps the limit\n\nLet me look at `chunkReference` and `embedChunksWithCache` in the index module.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/index.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "Now let me look at the key functions:\n1. `chunkReference` in `reference-chunker.ts`\n2. `embedChunksWithCache` in `embedding-cache.ts`\n3. `buildHybridIndex` in `hybrid-index.ts`\n\nLet me read these files.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/reference-chunker.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/embedding-cache.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/hybrid-index.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "Now let me also check the `librarian-store.ts` to see how it wraps `searchReferences`:\n\n",
+    "reasoning": "Now I have a complete picture of the flow. Let me also check the librarian-store.ts to see how it wraps searchReferences, and verify the limit-clamping helper.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/librarian-store.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 5,
+    "text": "Now I have a complete picture. Let me provide a thorough trace of the `searchReferences` call from entry to results.\n\n---\n\n## Trace: `searchReferences` from Entry to Results\n\n### 1. Entry Point\n\nThe main function is `searchReferences` in **`packages/core/src/store/corpus-index.ts`** (line 161). It is called from the `LibrarianStore` wrapper at line 344 of **`packages/core/src/store/librarian-store.ts`**:\n\n```ts\nsearchReferences: (query, limit) =>\n  searchVaultReferences(vault, embedder, query, {\n    cache: embeddingCache,\n    ...(limit !== undefined ? { limit } : {}),\n  }),\n```\n\n### 2. Reference Files Become Chunks\n\nInside `searchReferences` (lines 167–199):\n\n1. **List files**: `vault.listMarkdown(REFERENCES_DIR)` returns all `.md` paths under `references/`.\n\n2. **Read and chunk each file** (lines 180–198):\n   - `vault.readText(relPath)` reads the raw markdown content.\n   - **`chunkReference(content)`** in **`packages/core/src/store/index/reference-chunker.ts`** (line 90) splits the content into `ReferenceChunk[]`. Each chunk carries `text`, `anchor` (heading breadcrumb like `\"Manual > Tuning\"`), `start`, and `end` (char offsets).\n\n   Inside `chunkReference`:\n   - **`splitIntoSections(markdown)`** (line 51) walks the markdown line-by-line, tracking ATX headings (`#{1,6}`) while respecting fenced code blocks (```` ``` ```` / `~~~`). It produces `Section[]` with heading-breadcrumb anchors and char ranges.\n   - Each section is then size-split: if a section exceeds `DEFAULT_MAX_CHUNK_CHARS` (6000), it is windowed with `DEFAULT_CHUNK_OVERLAP_CHARS` (600) overlap. Soft breaks prefer newline boundaries in the back half of the window (lines 99–103).\n   - Whitespace-only chunks are dropped (line 106).\n\n3. Each chunk gets an internal id like `\"references/foo.md#0\"` and is stored in `chunkDocs[]` and `chunkById` Map.\n\n### 3. Vector Resolution (and Embedding Cache)\n\nFor each file, vectors are resolved via **`embedChunksWithCache`** in **`packages/core/src/store/index/embedding-cache.ts`** (line 141):\n\n```ts\nexport async function embedChunksWithCache(\n  cache: EmbeddingCache,\n  embedder: Embedder,\n  relPath: string,\n  content: string,\n  chunkTexts: string[],\n): Promise<number[][]>\n```\n\n**Cache consultation logic** (lines 148–151):\n1. `contentHash = contentSha(content)` — SHA-256 of the full file content.\n2. `chunkShas = chunkTexts.map(contentSha)` — SHA-256 of each chunk's text.\n3. `cache.get(relPath, contentHash, chunkShas)` is called. The cache (`EmbeddingCache` interface, line 49) validates:\n   - The persisted record's `contentHash` matches.\n   - The number of entries matches the number of chunks.\n   - Each entry's `sha` matches the corresponding chunk's SHA.\n   - If all match, cached vectors are returned immediately (cache hit).\n\n**Cache miss** (lines 152–158):\n- Each chunk text is embedded sequentially: `await embedder.embed(text)`.\n- The fresh vectors are persisted via `cache.put(relPath, contentHash, entries)`.\n- The vectors are returned.\n\nWhen no cache is supplied (`cache` is `null`), the `searchReferences` function passes `null` for vectors (line 191), and the hybrid index embeds on-the-fly.\n\n### 4. Building the Index and Ranking Chunks\n\nAfter all chunks are collected:\n\n1. **`buildHybridIndex(chunkDocs, embedder)`** in **`packages/core/src/store/index/hybrid-index.ts`** (line 84) constructs a `HybridIndex`. It:\n   - Builds a keyword index via `buildKeywordIndex`.\n   - Builds a vector index via `buildVectorIndex`.\n   - For docs without precomputed vectors (cache miss path), it calls `embedder.embed(doc.text)` (line 99).\n\n2. **`index.search(query)`** (line 202) ranks all chunks using **Reciprocal Rank Fusion (RRF)**:\n   - **Keyword hits**: `keyword.search(query)` returns docs ranked by keyword relevance.\n   - **Vector hits**: `vector.search(queryVector)` returns docs ranked by cosine similarity (filtered to `score > 0`).\n   - **Phrase hits**: For multi-token queries, `countContiguous` finds docs containing the query's tokens as a contiguous run, ranked by occurrence count.\n   - **RRF fusion** (lines 130–138): Each signal contributes `1 / (rrfK + rank + 1)` to a fused score per doc id (default `rrfK = 60`). The fused scores are sorted descending, with id-based tiebreaking.\n\n### 5. Per-File Best-Chunk Result Set with Char Offsets\n\nBack in `searchReferences` (lines 203–219):\n\n1. **Limit clamping**: `clampReferenceLimit(options.limit)` in **`packages/core/src/store/corpus-index.ts`** (line 130):\n   ```ts\n   function clampReferenceLimit(limit?: number): number {\n     if (typeof limit !== \"number\" || !Number.isFinite(limit) || limit <= 0) {\n       return DEFAULT_REFERENCE_LIMIT;  // 12\n     }\n     return Math.min(Math.floor(limit), MAX_REFERENCE_LIMIT);  // max 100\n   }\n   ```\n\n2. **Deduplication to best-chunk-per-file** (lines 204–219):\n   - A `seenFiles` Set tracks which file paths have already been emitted.\n   - The ranked hits are iterated in order. For each hit:\n     - The chunk metadata is looked up via `chunkById.get(hit.id)`.\n     - If the file was already seen, the hit is skipped (`continue`).\n     - Otherwise, a `ReferenceHit` is pushed with:\n       - `id`: the file's `relPath`\n       - `score`: the RRF fused score\n       - `section`: the chunk's trimmed text\n       - `anchor`: the heading breadcrumb\n       - `startChar`: the chunk's `start` offset (inclusive)\n       - `endChar`: the chunk's `end` offset (exclusive)\n     - The file path is added to `seenFiles`.\n   - The loop breaks when `out.length >= limit`.\n\n### Summary of Key Functions and the Limit-Clamping Helper\n\n| Step | Function | File |\n|------|----------|------|\n| Entry | `searchReferences` | `packages/core/src/store/corpus-index.ts:161` |\n| Chunking | `chunkReference` | `packages/core/src/store/index/reference-chunker.ts:90` |\n| Section splitting | `splitIntoSections` | `packages/core/src/store/index/reference-chunker.ts:51` |\n| Cache-backed embedding | `embedChunksWithCache` | `packages/core/src/store/index/embedding-cache.ts:141` |\n| Content hashing | `contentSha` | `packages/core/src/store/index/embedding-cache.ts:67` |\n| Cache lookup | `EmbeddingCache.get` | `packages/core/src/store/index/embedding-cache.ts:95` |\n| Cache persist | `EmbeddingCache.put` | `packages/core/src/store/index/embedding-cache.ts:107` |\n| Hybrid index build | `buildHybridIndex` | `packages/core/src/store/index/hybrid-index.ts:84` |\n| Hybrid search (RRF) | `HybridIndex.search` | `packages/core/src/store/index/hybrid-index.ts:104` |\n| Contiguous phrase counting | `countContiguous` | `packages/core/src/store/index/hybrid-index.ts:68` |\n| **Limit clamping** | **`clampReferenceLimit`** | **`packages/core/src/store/corpus-index.ts:130`** |",
+    "reasoning": "Now I have a complete picture of the entire flow. Let me summarize the trace:\n\n1. **Entry point**: `searchReferences` in `packages/core/src/store/corpus-index.ts` (line 161)\n2. **Reference files become chunks**: \n   - `vault.listMarkdown(REFERENCES_DIR)` lists all markdown files in the references directory\n   - For each file, `vault.readText(relPath)` reads the content\n   - `chunkReference(content)` in `packages/core/src/store/index/reference-chunker.ts` (line 90) splits the content into chunks by heading sections and size bounds\n   - Inside `chunkReference`, `splitIntoSections(markdown)` (line 51) splits by ATX headings\n3. **Vector resolution with cache**:\n   - `embedChunksWithCache(cache, embedder, relPath, content, chunkTexts)` in `packages/core/src/store/index/embedding-cache.ts` (line 141)\n   - It computes `contentSha(content)` and `chunkShas` for each chunk\n   - Calls `cache.get(relPath, contentHash, chunkShas)` to check the cache\n   - If cache hit, returns cached vectors; if miss, embeds each chunk via `embedder.embed(text)` and persists via `cache.put()`\n4. **Building the index and ranking**:\n   - `buildHybridIndex(chunkDocs, embedder)` in `packages/core/src/store/index/hybrid-index.ts` (line 84)\n   - Creates keyword index via `buildKeywordIndex` and vector index via `buildVectorIndex`\n   - `index.search(query)` performs RRF (Reciprocal Rank Fusion) combining keyword hits, vector hits, and phrase hits\n5. **Per-file best-chunk result set**:\n   - The ranked results are iterated through, with `seenFiles` tracking which files have already been included\n   - For each hit, the corresponding chunk metadata is retrieved from `chunkById`\n   - Only the top-ranked chunk per file is added to the output, including its `startChar` and `endChar` offsets\n   - The `clampReferenceLimit` function in `packages/core/src/store/corpus-index.ts` (line 130) enforces the result limit\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

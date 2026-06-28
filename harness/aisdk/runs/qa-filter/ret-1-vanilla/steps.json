@@ -1,0 +1,271 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about the flow of a `recall` MCP tool call, from the MCP handler down to the shared tokenizer. They want me to trace the call path through various functions including:\n- The MCP handler\n- Index-build seam\n- Fusion step\n- Backlink-expansion step\n- Shared tokenizer\n\nLet me start by exploring the codebase to understand its structure and find the relevant files.\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "."
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "recall"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "This is a large codebase. Let me look for the MCP server and the recall tool handler specifically.\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "packages"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "recall.*tool|tool.*recall",
+          "path": "packages"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "Let me explore the MCP server package more thoroughly to find the recall tool handler.\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "packages/mcp-server"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "recall",
+          "path": "packages/mcp-server"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "Now let me read the recall tool handler and trace the call path.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/tools/recall.ts"
+        }
+      },
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "packages/core"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "",
+    "reasoning": "So the MCP tool handler calls `store.recall(scoped)`. Now I need to find the `store.recall` implementation. Let me look at the core package.\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "packages/core/src"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "recall",
+          "path": "packages/core/src"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 5,
+    "text": "",
+    "reasoning": "Now I can see the key files. Let me trace the call path:\n\n1. MCP tool handler: `packages/mcp-server/src/mcp/tools/recall.ts` - calls `store.recall(scoped)`\n2. `store.recall` is in `packages/core/src/store/librarian-store.ts` - which calls `recallMemories`\n3. `recallMemories` is in `packages/core/src/store/corpus-index.ts` - which calls `deps.index.recall`\n4. `deps.index.recall` is `recallFromIndex` in `packages/core/src/store/index/recall.ts`\n\nLet me read these files to understand the full call chain.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/librarian-store.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/corpus-index.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 6,
+    "text": "",
+    "reasoning": "Now I need to look at `recallFromIndex` in `packages/core/src/store/index/recall.ts` to understand the fusion step and backlink expansion.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/recall.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 7,
+    "text": "",
+    "reasoning": "Now I need to look at the hybrid index search to understand the fusion step. Let me find the hybrid index implementation.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/hybrid-index.ts"
+        }
+      },
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "packages/core/src/store/index"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 8,
+    "text": "",
+    "reasoning": "Now I need to find the shared tokenizer. Let me look at `memory-tokenize.ts` which is imported by the hybrid index.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/memory-tokenize.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 9,
+    "text": "",
+    "reasoning": "Now let me also check the link-graph to understand the backlink expansion step better.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/link-graph.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 10,
+    "text": "",
+    "reasoning": "Now let me also check the index.ts to see what's exported and how things are wired together.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/index.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 11,
+    "text": "",
+    "reasoning": "Now I have a complete picture of the call chain. Let me also check the `formatRecall` function to see if there's anything else in the path.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "formatRecall",
+          "path": "packages/core/src"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 12,
+    "text": "",
+    "reasoning": "Let me read the formatRecall function to complete the picture.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/formatters/index.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 13,
+    "text": "",
+    "reasoning": "Now I have a complete picture. Let me also check the `scopeAgentArgs` function to understand the full path from the MCP handler.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/visibility.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 14,
+    "text": "Now I have the complete picture. Let me verify the keyword-index and vector-index to make sure I have the full chain:\n\n",
+    "reasoning": "Now I have a complete picture of the call chain. Let me trace it from the MCP handler down to the shared tokenizer:\n\n1. **MCP Tool Handler**: `handler` in `packages/mcp-server/src/mcp/tools/recall.ts`\n   - Calls `scopeAgentArgs(args, context)` from `packages/mcp-server/src/mcp/visibility.ts`\n   - Calls `store.recall(scoped)` \n\n2. **Store Recall**: `storeRecall` (local function) in `packages/core/src/store/librarian-store.ts`\n   - Calls `recallMemories(...)` from `packages/core/src/store/corpus-index.ts`\n\n3. **recallMemories**: `recallMemories` in `packages/core/src/store/corpus-index.ts`\n   - Calls `deps.index.recall(query, ...)` which is `recallFromIndex`\n\n4. **recallFromIndex**: `recallFromIndex` in `packages/core/src/store/index/recall.ts`\n   - Calls `deps.hybrid.search(query, ...)` which is the `search` method on the `HybridIndex`\n   - Calls `deps.linkGraph.neighbors(hit.id)` for backlink expansion\n\n5. **Hybrid Index Search**: `search` method returned by `buildHybridIndex` in `packages/core/src/store/index/hybrid-index.ts`\n   - Calls `keyword.search(query)` \n   - Calls `vector.search(queryVector)`\n   - Calls `tokenize(query)` and `tokenize(doc.text)` for the phrase signal\n   - Performs RRF fusion via the `contribute` function\n\n6. **Shared Tokenizer**: `tokenize` in `packages/core/src/store/memory-tokenize.ts`\n   \nThe index-build seam sits in `buildCorpusIndex` where the hybrid index and link graph are constructed, and `buildHybridIndex` itself. The fusion step happens inside the `search` method through RRF, and backlink expansion occurs in `recallFromIndex` via the `neighbors` call.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/keyword-index.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/store/index/vector-index.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 15,
+    "text": "Based on my investigation of the codebase, here is the complete call chain for a `recall` MCP tool query, in call order:\n\n---\n\n## 1. MCP Tool Handler\n\n**`handler`** in `packages/mcp-server/src/mcp/tools/recall.ts` (line 27)\n\nThe entry point. It:\n- Calls `scopeAgentArgs(args, context)` to normalize caller identity\n- Calls `store.recall(scoped)` to execute the hybrid recall\n\n---\n\n## 2. Store Recall (Index-Build Seam)\n\n**`storeRecall`** (local function) in `packages/core/src/store/librarian-store.ts` (line 324)\n\nThis is the **index-build seam**. It:\n- Checks if there's a query (filter-only falls back to keyword search)\n- Calls `corpusIndex()` (line 276) which lazily builds/caches the index via `buildCorpusIndex()`\n- Calls `recallMemories(...)` with the built index\n\n**`buildCorpusIndex`** in `packages/core/src/store/corpus-index.ts` (line 74)\n\nThe actual index builder. It:\n- Parses all active memory documents from the vault\n- Calls `buildHybridIndex(docs, embedder)` (line 112) — builds keyword + vector indexes\n- Calls `buildLinkGraph(...)` (line 116) — builds the wikilink adjacency graph\n- Returns a `CorpusIndex` whose `recall` method delegates to `recallFromIndex`\n\n---\n\n## 3. Recall Memories (Post-Filter)\n\n**`recallMemories`** in `packages/core/src/store/corpus-index.ts` (line 247)\n\nOver-fetches from the index (4× the limit, minimum 24), then:\n- Calls `deps.index.recall(query, ...)` → `recallFromIndex`\n- Applies any-match tag filtering on the returned hits\n- Resolves hit IDs to full `Memory` objects via `deps.getMemory()`\n- Bounds to the requested limit\n\n---\n\n## 4. Recall From Index (Fusion + Backlink Expansion)\n\n**`recallFromIndex`** in `packages/core/src/store/index/recall.ts` (line 41)\n\nThis function performs both the **fusion step** and the **backlink-expansion step**:\n\n### Fusion Step (line 50):\n- Calls `deps.hybrid.search(query, ...)` → the `search` method on `HybridIndex`\n\n### Backlink-Expansion Step (lines 54–68):\n- For each direct match, calls `deps.linkGraph.neighbors(hit.id)` to get 1-hop neighbours\n- Scores neighbours at `hit.score × decay` (default 0.5)\n- Merges neighbours into the result set, keeping the strongest backlink path\n\n---\n\n## 5. Hybrid Index Search (RRF Fusion)\n\n**`search`** method returned by **`buildHybridIndex`** in `packages/core/src/store/index/hybrid-index.ts` (line 104)\n\nThe **RRF fusion** implementation. It:\n- Embeds the query via `embedder.embedQuery(query)` or `embedder.embed(query)` (line 107)\n- Calls `keyword.search(query)` → BM25 keyword hits (line 110)\n- Calls `vector.search(queryVector)` → cosine similarity hits (line 112)\n- Computes exact-phrase signal via `tokenize(query)` and `countContiguous` (lines 117–125)\n- Fuses all three ranked lists via RRF using the `contribute` helper (lines 131–138): `score = Σ 1/(k + rank)`\n\n---\n\n## 6. Shared Tokenizer\n\n**`tokenize`** in `packages/core/src/store/memory-tokenize.ts` (line 9)\n\nThe shared tokenizer called at multiple points:\n- During index build: `buildKeywordIndex` calls `tokenize(doc.text)` (line 38 of `keyword-index.ts`)\n- During index build: `buildHybridIndex` calls `tokenize(doc.text)` for phrase indexing (line 98)\n- During search: `buildHybridIndex.search` calls `tokenize(query)` for phrase matching (line 117)\n- During search: `buildKeywordIndex.search` calls `tokenize(query)` for BM25 scoring (line 59 of `keyword-index.ts`)\n- During embedding: `createHashEmbedder.embed` calls `tokenize(text)` (line 43)\n\nIt lowercases, strips to `[a-z0-9_./-]`, drops tokens ≤2 chars, and removes stopwords.\n\n---\n\n## Summary Call Chain\n\n```\nhandler (recall.ts:27)\n  → scopeAgentArgs (visibility.ts:22)\n  → storeRecall (librarian-store.ts:324)\n      → corpusIndex() → buildCorpusIndex (corpus-index.ts:74)\n          → buildHybridIndex (hybrid-index.ts:84)\n              → buildKeywordIndex (keyword-index.ts:30) → tokenize (memory-tokenize.ts:9)\n              → buildVectorIndex (vector-index.ts:30)\n          → buildLinkGraph (link-graph.ts:30)\n      → recallMemories (corpus-index.ts:247)\n          → recallFromIndex (recall.ts:41)\n              → hybrid.search (hybrid-index.ts:104)  [FUSION STEP]\n                  → keyword.search → tokenize\n                  → vector.search\n                  → tokenize (phrase signal)\n                  → RRF contribute (lines 131-138)\n              → linkGraph.neighbors (recall.ts:59)  [BACKLINK-EXPANSION STEP]\n```",
+    "reasoning": "Now I have the complete picture. Let me provide a comprehensive answer tracing the call path from the MCP handler down to the shared tokenizer.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

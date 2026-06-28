@@ -1,0 +1,9 @@
+{"t":1782663266526,"tool":"grep","pattern":"curator.*operation|CuratorOperation"}
+{"t":1782663266528,"tool":"grep","pattern":"discriminated.*union|discriminator"}
+{"t":1782663269859,"tool":"read_file","path":"packages/core/src/curator-apply-policy.ts"}
+{"t":1782663273445,"tool":"grep","pattern":"CuratorOperation|curatorOperation|curator.*schema|z\\.discriminatedUnion"}
+{"t":1782663275930,"tool":"read_file","path":"packages/core/src/grooming-output.ts"}
+{"t":1782663281701,"tool":"grep","pattern":"id membership|slice-boundary|secrets|empty.*duplicate"}
+{"t":1782663281701,"tool":"grep","pattern":"context.*dependent|validateOperation|validateGrooming|validateCurator"}
+{"t":1782663291266,"tool":"read_file","path":"packages/core/src/grooming-validate.ts"}
+{"t":1782663301107,"tool":"read_file","path":"packages/core/src/index.ts"}

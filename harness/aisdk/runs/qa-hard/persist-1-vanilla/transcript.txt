@@ -1,0 +1,88 @@
+Based on my investigation of the codebase, the `LibrarianStore` writes to **three distinct physical persistence mechanisms**. Here is each one with its lowest-level write primitive:
+
+---
+
+### 1. Markdown Vault (Filesystem)
+
+**What it stores:** All durable knowledge — memories, handoffs, references, inbox items, the primer, and curator addenda. Lives at `<dataDir>/vault/`.
+
+**Lowest-level write function:** `writeText` in `packages/core/src/store/corpus/vault.ts` (line 95–99):
+
+```typescript
+function writeText(relPath: string, content: string): void {
+  const abs = within(relPath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, "utf8");
+}
+```
+
+This is the raw byte-write primitive. Every vault mutation — whether from `markdownMemory`, `markdownHandoffs`, `vaultFiles`, inbox writes, primer writes, or addendum writes — ultimately flows through `vault.writeText()`, which calls `fs.writeFileSync()` directly.
+
+---
+
+### 2. Git Repository (Version Control)
+
+**What it stores:** Versioned snapshots of the vault. Every vault mutation is committed immediately (commit-per-write pattern). Also used for backup pushes and vault restore operations.
+
+**Lowest-level write function:** `commitAll` in `packages/core/src/store/git/sync-git-ops.ts` (line 130–135):
+
+```typescript
+function commitAll(message: string): string | null {
+  git(["add", "-A"]);
+  if (!(tryGit(["status", "--porcelain"]) ?? "").trim()) return null;
+  git(["commit", "-m", message]);
+  return head();
+}
+```
+
+The inner `git()` helper (line 84–94) shells out synchronously via `execFileSync("git", args, ...)`. This is the actual byte-write primitive for the `.git` directory — it modifies packfiles, refs, and the index on disk.
+
+---
+
+### 3. JSON Sidecar Files
+
+**What it stores:** Non-knowledge operational data that must NOT be git-pushed:
+- **Settings** (including encrypted LLM tokens) → `<dataDir>/settings.json`
+- **Curation runs** (grooming bookkeeping) → `<dataDir>/curation-runs.json`
+- **Intake runs** (intake decision log) → `<dataDir>/intake-runs.json`
+
+**Lowest-level write function:** `writeAll` in each sidecar store, all calling `fs.writeFileSync()`:
+
+- `writeAll` in `packages/core/src/store/sidecar/settings-store.ts` (line 46–55):
+  ```typescript
+  function writeAll(map: Record<string, SettingEntry>): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(map, null, 2)}\n`, {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+  }
+  ```
+
+- `writeAll` in `packages/core/src/store/sidecar/curation-store.ts` (line 88–91):
+  ```typescript
+  function writeAll(data: CurationData): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  }
+  ```
+
+- `writeAll` in `packages/core/src/store/sidecar/intake-store.ts` (line 91–94):
+  ```typescript
+  function writeAll(data: IntakeData): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  }
+  ```
+
+---
+
+### Summary Table
+
+| Mechanism | Location | Lowest-level write function | File |
+|-----------|----------|---------------------------|------|
+| Markdown Vault | `<dataDir>/vault/` | `writeText` → `fs.writeFileSync` | `packages/core/src/store/corpus/vault.ts` |
+| Git Repository | `<dataDir>/vault/.git/` | `commitAll` → `execFileSync("git", ...)` | `packages/core/src/store/git/sync-git-ops.ts` |
+| JSON Sidecars | `<dataDir>/*.json` | `writeAll` → `fs.writeFileSync` | `packages/core/src/store/sidecar/settings-store.ts`, `curation-store.ts`, `intake-store.ts` |
+
+Note: The **embedding cache** (`packages/core/src/store/index/embedding-cache.ts`) is a derived, disposable cache (stored at `<dataDir>/embeddings-cache/`) that can be regenerated from the vault files — it is not a primary persistence mechanism.

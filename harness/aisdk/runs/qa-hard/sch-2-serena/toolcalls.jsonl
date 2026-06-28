@@ -1,0 +1,10 @@
+{"t":1782665432201,"tool":"grep","pattern":"actor_id"}
+{"t":1782665432202,"tool":"grep","pattern":"caller.*identity|canonicalise|canonicaliz"}
+{"t":1782665432202,"tool":"grep","pattern":"MCP.*boundary|boundary.*MCP"}
+{"t":1782665437143,"tool":"read_file","path":"packages/core/src/caller-identity.ts"}
+{"t":1782665437143,"tool":"read_file","path":"packages/mcp-server/src/mcp/dispatch.ts"}
+{"t":1782665445170,"tool":"read_file","path":"packages/mcp-server/src/mcp/visibility.ts"}
+{"t":1782665445174,"tool":"grep","pattern":"resolveCaller"}
+{"t":1782665449346,"tool":"read_file","path":"packages/mcp-server/tests/mcp/caller-resolution.mcp.test.ts"}
+{"t":1782665453545,"tool":"grep","pattern":"scopeAgentArgs"}
+{"t":1782665466675,"tool":"read_file","path":"packages/core/src/caller-identity.ts"}

@@ -1,0 +1,12 @@
+{
+  "name": "e0-aisdk-harness",
+  "private": true,
+  "type": "module",
+  "description": "Minimal Vercel AI SDK agentic-loop harness for the E0 probe (vanilla / serena / placebo arms).",
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "latest",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "ai": "latest",
+    "zod": "latest"
+  }
+}

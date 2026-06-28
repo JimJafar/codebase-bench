@@ -1,0 +1,33 @@
+I've found all the details. Here's how the dashboard editor prevents lost updates when saving a vault file:
+
+## Write Function
+
+The write function is `writeFile` in `packages/core/src/store/vault-files.ts` (line 469). It's called through the tRPC `vault.write` procedure in `packages/mcp-server/src/trpc/vault.ts` (line 149), which is invoked by the server action `saveVaultFileAction` in `apps/dashboard/app/vault/actions.ts` (line 34).
+
+## Token Compared
+
+The token is **`expectedHash`** — a SHA-256 hash of the file's raw content. When a file is read via `readFile`, the store computes `sha256(raw)` (line 460) and returns it as the `hash` field in the `VaultFileRead` interface (line 59). The dashboard passes this hash back as `expectedHash` on save.
+
+Inside `writeFile` (lines 473–479):
+
+```typescript
+if (options.expectedHash !== undefined) {
+  const current = sha256(fs.readFileSync(abs, "utf8"));
+  if (current !== options.expectedHash) {
+    throw new VaultWriteConflictError(
+      `'${rel}' changed since you loaded it — reload the file and reapply your edit (its content no longer matches the version you started from)`,
+    );
+  }
+}
+```
+
+## Error Raised
+
+The error is **`VaultWriteConflictError`**, defined at line 147 of `packages/core/src/store/vault-files.ts`:
+
+```typescript
+/** Compare-and-swap failure: the file changed since the caller read it. */
+export class VaultWriteConflictError extends Error {}
+```
+
+In the tRPC layer (`packages/mcp-server/src/trpc/vault.ts`, line 85), this error is mapped to a `TRPCError` with code `"CONFLICT"`, which the dashboard surfaces verbatim to the user.

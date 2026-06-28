@@ -1,0 +1,10 @@
+[0m
+> build · Qwen3.6-27B-Q5-MTP-TP
+[0m
+[0m• [0mFind storage backends[90m Explore Agent[0m
+[0m✓ [0mFind storage backends[90m Explore Agent[0m
+[0m→ [0mRead packages/core/src/store/corpus/vault.ts[90m [offset=90, limit=15][0m
+[0m→ [0mRead packages/core/src/store/sidecar/settings-store.ts[90m [offset=40, limit=20][0m
+[0m→ [0mRead packages/core/src/store/index/embedding-cache.ts[90m [offset=100, limit=25][0m
+[0m→ [0mRead packages/core/src/store/sidecar/curation-store.ts[90m [limit=10, offset=83][0m
+[0m→ [0mRead packages/core/src/store/sidecar/intake-store.ts[90m [limit=10, offset=86][0m

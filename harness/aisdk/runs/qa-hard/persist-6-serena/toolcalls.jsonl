@@ -1,0 +1,8 @@
+{"t":1782664630886,"tool":"grep","pattern":"lost update|concurrent|stale|version.*check|etag"}
+{"t":1782664630888,"tool":"grep","pattern":"dashboard.*editor.*save|save.*vault"}
+{"t":1782664643111,"tool":"read_file","path":"packages/mcp-server/src/trpc/vault.ts"}
+{"t":1782664643111,"tool":"read_file","path":"packages/mcp-server/tests/trpc/vault.test.ts"}
+{"t":1782664657063,"tool":"grep","pattern":"VaultWriteConflictError"}
+{"t":1782664657065,"tool":"grep","pattern":"writeFile.*expectedHash"}
+{"t":1782664659293,"tool":"read_file","path":"packages/core/src/store/vault-files.ts"}
+{"t":1782664675899,"tool":"read_file","path":"packages/core/tests/store/vault-files.test.ts"}

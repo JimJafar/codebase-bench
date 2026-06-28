@@ -1,0 +1,48 @@
+Based on my investigation of the codebase, here is how the dashboard editor's vault file save prevents lost updates:
+
+## Write Function
+
+**`writeFile`** — defined in the `VaultFileStore` interface and implemented inside `createVaultFileStore()` in [`packages/core/src/store/vault-files.ts`](packages/core/src/store/vault-files.ts) (lines 469–485).
+
+The tRPC layer exposes this via the `vault.write` procedure in [`packages/mcp-server/src/trpc/vault.ts`](packages/mcp-server/src/trpc/vault.ts) (lines 149–159), which passes the `expectedHash` through to the store.
+
+## Token Compared
+
+**`expectedHash`** — a **SHA-256 hex digest** of the file's raw content.
+
+The mechanism works as a compare-and-swap (CAS):
+
+1. When the dashboard **reads** a file via `readFile()`, the store computes `sha256(raw)` and returns it in the `hash` field of the `VaultFileRead` object (line 460).
+2. When the dashboard **saves**, it sends that `hash` back as `expectedHash`.
+3. Inside `writeFile`, the store re-reads the current file content, computes its SHA-256, and compares:
+
+```typescript
+// packages/core/src/store/vault-files.ts:473-479
+if (options.expectedHash !== undefined) {
+  const current = sha256(fs.readFileSync(abs, "utf8"));
+  if (current !== options.expectedHash) {
+    throw new VaultWriteConflictError(
+      `'${rel}' changed since you loaded it — reload the file and reapply your edit...`,
+    );
+  }
+}
+```
+
+## Error Raised
+
+**`VaultWriteConflictError`** — defined at line 147 of [`packages/core/src/store/vault-files.ts`](packages/core/src/store/vault-files.ts):
+
+```typescript
+/** Compare-and-swap failure: the file changed since the caller read it. */
+export class VaultWriteConflictError extends Error {}
+```
+
+At the tRPC layer, this error is mapped to an HTTP **409 CONFLICT** response (line 85–86 of [`packages/mcp-server/src/trpc/vault.ts`](packages/mcp-server/src/trpc/vault.ts)):
+
+```typescript
+if (error instanceof VaultWriteConflictError || error instanceof VaultFileExistsError) {
+  throw new TRPCError({ code: "CONFLICT", message: error.message });
+}
+```
+
+The test in [`packages/core/tests/store/vault-files.test.ts`](packages/core/tests/store/vault-files.test.ts) (lines 275–284) confirms this behavior: a save with a stale hash is refused, and the file retains the content written by the other editor.

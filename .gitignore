@@ -141,3 +141,11 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+.sandbox/
+ORCHESTRATE-NOTES-*.md
+harness/runs/
+harness/*-home/
+harness/iso-home/
+harness/opencode-state/
+harness/*/node_modules/
+harness/groundtruth/refs/*.tmp

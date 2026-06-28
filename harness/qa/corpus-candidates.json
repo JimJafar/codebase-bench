@@ -1,0 +1,130 @@
+{
+  "note": "Comprehension Q&A corpus candidates. requiredSymbols are the code-grounded answer set; score = recall/precision of the model's cited symbols vs this set. file:line from the subsystem mappers (verify before use).",
+  "questions": [
+    {
+      "id": "ret-1", "subsystem": "retrieval", "type": "trace", "difficulty": "hard",
+      "question": "An agent calls the `recall` MCP tool with a free-text query. In call order, list every function the query passes through from the MCP handler down to the shared tokenizer, including the index-build seam, the fusion step, and the backlink-expansion step. Name each function.",
+      "requiredSymbols": ["storeRecall@packages/core/src/store/librarian-store.ts:324","recallMemories@packages/core/src/store/corpus-index.ts:247","buildCorpusIndex@packages/core/src/store/corpus-index.ts:74","recallFromIndex@packages/core/src/store/index/recall.ts:41","buildHybridIndex@packages/core/src/store/index/hybrid-index.ts:104","buildKeywordIndex@packages/core/src/store/index/keyword-index.ts:57","buildVectorIndex@packages/core/src/store/index/vector-index.ts:34","tokenize@packages/core/src/store/memory-tokenize.ts:9"]
+    },
+    {
+      "id": "ret-2", "subsystem": "retrieval", "type": "enumeration", "difficulty": "medium",
+      "question": "List every distinct score signal that contributes to the fused ranking produced by buildHybridIndex's search, naming the function that computes each signal and the function that combines them. State the fusion method and its default constant.",
+      "requiredSymbols": ["buildKeywordIndex@packages/core/src/store/index/keyword-index.ts:30","cosineSimilarity@packages/core/src/store/index/vector-index.ts:18","countContiguous@packages/core/src/store/index/hybrid-index.ts:68","contribute@packages/core/src/store/index/hybrid-index.ts:131","buildHybridIndex@packages/core/src/store/index/hybrid-index.ts:84"]
+    },
+    {
+      "id": "ret-4", "subsystem": "retrieval", "type": "explain", "difficulty": "hard",
+      "question": "Explain how recallFromIndex turns raw hybrid hits into a final ranked list: how seed hits are bounded, how backlink neighbours are discovered and scored, the rule preventing a neighbour from outranking a direct match, and the exact sort key. Name the graph function consulted and the source of its edges.",
+      "requiredSymbols": ["recallFromIndex@packages/core/src/store/index/recall.ts:41","SEED_CAP@packages/core/src/store/index/recall.ts:39","neighbors@packages/core/src/store/index/link-graph.ts:61","buildLinkGraph@packages/core/src/store/index/link-graph.ts:30","parseWikilinks@packages/core/src/store/corpus/wikilink.ts:37"]
+    },
+    {
+      "id": "ret-5", "subsystem": "retrieval", "type": "trace", "difficulty": "medium",
+      "question": "Trace a searchReferences call from entry to results: how reference files become chunks, how each chunk's vector is resolved (and when the embedding cache is consulted), how chunks are ranked, and how the per-file best-chunk result set with char offsets is produced. Name each function and the limit-clamping helper.",
+      "requiredSymbols": ["searchReferences@packages/core/src/store/corpus-index.ts:161","chunkReference@packages/core/src/store/index/reference-chunker.ts:90","embedChunksWithCache@packages/core/src/store/index/embedding-cache.ts:141","buildHybridIndex@packages/core/src/store/index/hybrid-index.ts:84","clampReferenceLimit@packages/core/src/store/corpus-index.ts:130"]
+    },
+    {
+      "id": "ret-6", "subsystem": "retrieval", "type": "explain", "difficulty": "medium",
+      "question": "Keyword search, vector embedding, duplicate detection and reference-section extraction all tokenize identically. Identify the single function that guarantees this, the call sites that depend on it, the normalisation rules it applies (alphabet, length floor, stopwords), and where its underlying string normaliser comes from.",
+      "requiredSymbols": ["tokenize@packages/core/src/store/memory-tokenize.ts:9","STOPWORDS@packages/core/src/store/memory-tokenize.ts:7","normalizeString@packages/core/src/constants.ts:33","buildKeywordIndex@packages/core/src/store/index/keyword-index.ts:38","createHashEmbedder@packages/core/src/store/index/hybrid-index.ts:43","extractRelevantSection@packages/core/src/store/index/reference-section.ts:40"]
+    },
+    {
+      "id": "persist-1", "subsystem": "persistence", "type": "enumeration", "difficulty": "hard",
+      "question": "Enumerate every distinct durable storage backend the LibrarianStore writes to, and for each name the lowest-level function that performs the actual byte write. The codebase has no SQL database — what are the three physical persistence mechanisms, and which function in each is the real write primitive?",
+      "requiredSymbols": ["createLibrarianStore@packages/core/src/store/librarian-store.ts:224","writeText@packages/core/src/store/corpus/vault.ts:95","commitAll@packages/core/src/store/git/sync-git-ops.ts:130","writeAll@packages/core/src/store/sidecar/settings-store.ts:46","put@packages/core/src/store/index/embedding-cache.ts:107"]
+    },
+    {
+      "id": "persist-2", "subsystem": "persistence", "type": "trace", "difficulty": "medium",
+      "question": "Trace, in call order, every durable-state change that occurs when an agent's memory is archived via the store. Which functions run, what is written to disk, and how does the on-disk file change?",
+      "requiredSymbols": ["archiveMemory@packages/core/src/store/markdown/markdown-memory-store.ts:217","getMemory@packages/core/src/store/markdown/markdown-memory-store.ts:173","persist@packages/core/src/store/markdown/markdown-memory-store.ts:182","serializeMemoryDocument@packages/core/src/store/markdown/memory-doc.ts:50","writeText@packages/core/src/store/corpus/vault.ts:95","commitAll@packages/core/src/store/git/sync-git-ops.ts:130"]
+    },
+    {
+      "id": "persist-4", "subsystem": "persistence", "type": "trace", "difficulty": "hard",
+      "question": "Trace the guarded whole-vault restore: in order, what durable artifacts does it create or change, what concurrency/locks gate it, and how is the restore done WITHOUT rewriting git history?",
+      "requiredSymbols": ["restoreVaultToCommit@packages/core/src/store/vault-restore.ts:81","preRestoreTagName@packages/core/src/store/vault-restore.ts:77","tag@packages/core/src/store/git/git-history.ts:253","restoreTreeTo@packages/core/src/store/git/git-history.ts:262","commitExists@packages/core/src/store/git/git-history.ts:249","hasRunningCurationRun@packages/core/src/store/librarian-store.ts:409"]
+    },
+    {
+      "id": "persist-5", "subsystem": "persistence", "type": "fact", "difficulty": "medium",
+      "question": "How are secret settings (e.g. the curator's LLM token) persisted, and what guarantees that plaintext secrets never hit disk or a world-readable file? Name the functions involved in writing and reading a secret setting.",
+      "requiredSymbols": ["createJsonSettingsStore@packages/core/src/store/sidecar/settings-store.ts:26","setSetting@packages/core/src/store/sidecar/settings-store.ts:57","getSetting@packages/core/src/store/sidecar/settings-store.ts:65","encryptSecret@packages/core/src/store/sidecar/settings-store.ts:59","writeAll@packages/core/src/store/sidecar/settings-store.ts:46","requireKey@packages/core/src/store/sidecar/settings-store.ts:29"]
+    },
+    {
+      "id": "persist-6", "subsystem": "persistence", "type": "trace", "difficulty": "medium",
+      "question": "When the dashboard editor saves a vault file, how does the store prevent a lost update if the file changed since it was loaded? Name the write function, the token it compares, and the error it raises.",
+      "requiredSymbols": ["writeFile@packages/core/src/store/vault-files.ts:469","sha256@packages/core/src/store/vault-files.ts:328","VaultWriteConflictError@packages/core/src/store/vault-files.ts:147","writeText@packages/core/src/store/corpus/vault.ts:95"]
+    },
+    {
+      "id": "cur-1", "subsystem": "curator", "type": "enumeration", "difficulty": "hard",
+      "question": "What is the job of the curator across both intake and grooming? Enumerate every operation type it can emit, and for each name (a) the schema that admits it, (b) the context-dependent hard guards it must clear in validateOperations, and (c) what decideApplication does with it. Explain why intake and grooming converge.",
+      "requiredSymbols": ["runCuration@packages/core/src/grooming-worker.ts:67","intakeInboxItem@packages/core/src/intake/intake.ts:83","GroomingOperationSchema@packages/core/src/grooming-output.ts:92","validateOperations@packages/core/src/grooming-validate.ts:77","decideApplication@packages/core/src/curator-apply-policy.ts:39","CuratorOperationType@packages/core/src/curator-apply-policy.ts:22","INTAKE_OPERATION_OF@packages/core/src/intake/apply.ts:100","applyOperations@packages/core/src/grooming-apply.ts:84","applyIntakeJudgment@packages/core/src/intake/apply.ts:119"]
+    },
+    {
+      "id": "cur-2", "subsystem": "curator", "type": "trace", "difficulty": "hard",
+      "question": "In call order, what does a single `update` operation pass through from validateOne to the apply verdict and its execution? Name every helper it touches, including which guards are update-specific and how its resulting content is computed.",
+      "requiredSymbols": ["validateOne@packages/core/src/grooming-validate.ts:111","referencedMemoryIds@packages/core/src/grooming-validate.ts:161","patchTouchesBoundary@packages/core/src/grooming-validate.ts:217","patchHasSecret@packages/core/src/grooming-validate.ts:225","resultingContent@packages/core/src/grooming-validate.ts:196","duplicatesActive@packages/core/src/grooming-validate.ts:241","matchesTombstone@packages/core/src/grooming-fingerprint.ts:93","decideApplication@packages/core/src/curator-apply-policy.ts:39","correctedMemory@packages/core/src/grooming-apply.ts:334"]
+    },
+    {
+      "id": "cur-3", "subsystem": "curator", "type": "enumeration", "difficulty": "medium",
+      "question": "List, in execution order, every hard guard validateOne applies, the fixed reject reason each emits, and the helper function each delegates to. Which guards run over an op's resulting content rather than its raw input?",
+      "requiredSymbols": ["validateOne@packages/core/src/grooming-validate.ts:111","referencedMemoryIds@packages/core/src/grooming-validate.ts:161","MUTATES_SOURCE@packages/core/src/grooming-validate.ts:70","patchTouchesBoundary@packages/core/src/grooming-validate.ts:217","textHasSecret@packages/core/src/grooming-validate.ts:234","resultingContent@packages/core/src/grooming-validate.ts:196","duplicatesActive@packages/core/src/grooming-validate.ts:241","matchesTombstone@packages/core/src/grooming-fingerprint.ts:93","touchesProtected@packages/core/src/grooming-validate.ts:260"]
+    },
+    {
+      "id": "cur-4", "subsystem": "curator", "type": "explain", "difficulty": "hard",
+      "question": "How does the pipeline stop deliberately-deleted content from being resurrected? Identify every place a tombstone key is computed and every place a candidate is matched against it, explain why the SAME curationContentFingerprint contract must be used at both ends, and where resurrection is a hard reject versus merely hinted.",
+      "requiredSymbols": ["toTombstone@packages/core/src/grooming-evidence.ts:207","curationContentFingerprint@packages/core/src/grooming-fingerprint.ts:61","curationNormalizedTitle@packages/core/src/grooming-fingerprint.ts:66","matchesTombstone@packages/core/src/grooming-fingerprint.ts:93","deterministicPrepass@packages/core/src/grooming-prepass.ts:42","resultingContent@packages/core/src/grooming-validate.ts:196","redactSecrets@packages/core/src/grooming-redaction.ts:142"]
+    },
+    {
+      "id": "cur-5", "subsystem": "curator", "type": "trace", "difficulty": "medium",
+      "question": "Walk through decideApplication in precedence order: which conditions short-circuit to skip/propose before confidence is consulted, which op types auto-apply, and where the threshold comes from (including how a corrupt stored value is handled). Why is this the only place apply/propose/skip is decided?",
+      "requiredSymbols": ["decideApplication@packages/core/src/curator-apply-policy.ts:39","readApplyConfidenceThreshold@packages/core/src/curator-apply-policy.ts:72","parseThreshold@packages/core/src/curator-apply-policy.ts:55","DEFAULT_APPLY_CONFIDENCE_THRESHOLD@packages/core/src/curator-apply-policy.ts:53","touchesProtected@packages/core/src/grooming-validate.ts:260","applyOperations@packages/core/src/grooming-apply.ts:109","applyIntakeJudgment@packages/core/src/intake/apply.ts:163"]
+    },
+    {
+      "id": "cur-6", "subsystem": "curator", "type": "trace", "difficulty": "medium",
+      "question": "Trace every layer where secret-looking content is redacted or rejected in a grooming run, from evidence gathering to the audit record. Why is redaction done at gather time AND a secret op still hard-rejected at validation? Name the functions.",
+      "requiredSymbols": ["gatherMemoryEvidence@packages/core/src/grooming-evidence.ts:149","toTombstone@packages/core/src/grooming-evidence.ts:207","redactSecrets@packages/core/src/grooming-redaction.ts:142","textHasSecret@packages/core/src/grooming-validate.ts:234","curationContentFingerprint@packages/core/src/grooming-fingerprint.ts:61","summarizeIssues@packages/core/src/grooming-output.ts:161"]
+    },
+    {
+      "id": "mcp-1", "subsystem": "mcp-server", "type": "enumeration", "difficulty": "medium",
+      "question": "Enumerate every MCP tool the server exposes, in registration order, and name the @librarian/core LibrarianStore method (or core function) each tool's handler ultimately calls. Which tools validate input with a core Zod schema first?",
+      "requiredSymbols": ["tools@packages/mcp-server/src/mcp/tools/index.ts:14","storeRecall@packages/core/src/store/librarian-store.ts:324","submitToInbox@packages/core/src/store/librarian-store.ts:353","flagMemory@packages/core/src/store/markdown/markdown-memory-store.ts:274","StoreHandoffInputSchema@packages/mcp-server/src/mcp/tools/store-handoff.ts:40","ListHandoffsInputSchema@packages/mcp-server/src/mcp/tools/list-handoffs.ts:34","ClaimHandoffInputSchema@packages/mcp-server/src/mcp/tools/claim-handoff.ts:42","searchReferences@packages/core/src/store/librarian-store.ts:84"]
+    },
+    {
+      "id": "mcp-2", "subsystem": "mcp-server", "type": "trace", "difficulty": "hard",
+      "question": "Trace, in call order, everything from an incoming `recall` tools/call JSON-RPC message on the HTTP transport to the core retrieval call and back to the wire, naming each function. Where is conv_id dropped and why does a no-query recall take a different core path?",
+      "requiredSymbols": ["handle@packages/mcp-server/src/http/routes.ts:142","authenticateMcp@packages/mcp-server/src/http/auth.ts:64","handleMcpPayload@packages/mcp-server/src/mcp/rpc.ts:46","handleMcpMessage@packages/mcp-server/src/mcp/rpc.ts:28","dispatchMcp@packages/mcp-server/src/mcp/dispatch.ts:41","callTool@packages/mcp-server/src/mcp/dispatch.ts:79","storeRecall@packages/core/src/store/librarian-store.ts:324","recallMemories@packages/core/src/store/corpus-index.ts:247","formatRecall@packages/core/src/formatters/index.ts:20"]
+    },
+    {
+      "id": "mcp-4", "subsystem": "mcp-server", "type": "trace", "difficulty": "hard",
+      "question": "Follow how an agent's identity is established and enforced for a write tool: from the HTTP bearer token to the agent_id core actually files under. Name every function that touches the identity, including the impersonation guard.",
+      "requiredSymbols": ["authenticateMcp@packages/mcp-server/src/http/auth.ts:64","resolveAgent@packages/mcp-server/src/http/auth.ts:85","verifyAgentToken@packages/core/src/auth/agent-tokens.ts:102","dispatchMcp@packages/mcp-server/src/mcp/dispatch.ts:23","scopeAgentArgs@packages/mcp-server/src/mcp/visibility.ts:22","resolveCaller@packages/core/src/caller-identity.ts:197","DEFAULT_AGENT_ID@packages/core/src/constants.ts:17"]
+    },
+    {
+      "id": "mcp-5", "subsystem": "mcp-server", "type": "fact", "difficulty": "medium",
+      "question": "The HTTP layer runs two listeners. For each surface, state which paths it serves, what role authenticateMcp resolves, and why /mcp can never resolve to admin. Where is the adminOnly gate actually enforced for tool calls, given none of the seven tools set it?",
+      "requiredSymbols": ["authenticateMcp@packages/mcp-server/src/http/auth.ts:70","resolveAllowNoAuth@packages/mcp-server/src/http/auth.ts:129","callTool@packages/mcp-server/src/mcp/dispatch.ts:87","toolsForRole@packages/mcp-server/src/mcp/dispatch.ts:123","adminOnly@packages/mcp-server/src/mcp/tool.ts:33"]
+    },
+    {
+      "id": "sch-1", "subsystem": "schemas", "type": "enumeration", "difficulty": "medium",
+      "question": "Enumerate every variant of the curator operation discriminated union the LLM may emit, name the schema that unions them, the function that structurally validates the parsed envelope, and the separate function that runs context-dependent validation on the surviving operations.",
+      "requiredSymbols": ["GroomingOperationSchema@packages/core/src/grooming-output.ts:92","NoopSchema@packages/core/src/grooming-output.ts:52","ArchiveSchema@packages/core/src/grooming-output.ts:58","UpdateSchema@packages/core/src/grooming-output.ts:64","MergeSchema@packages/core/src/grooming-output.ts:71","SplitSchema@packages/core/src/grooming-output.ts:78","CreateSchema@packages/core/src/grooming-output.ts:85","parseGroomingOutput@packages/core/src/grooming-output.ts:119","validateOperations@packages/core/src/grooming-validate.ts:77"]
+    },
+    {
+      "id": "sch-2", "subsystem": "schemas", "type": "trace", "difficulty": "hard",
+      "question": "Trace where a request's caller identity is canonicalised at the MCP boundary, name the single resolver it calls, and list every internal guard that resolver applies before returning an actor_id.",
+      "requiredSymbols": ["scopeAgentArgs@packages/mcp-server/src/mcp/visibility.ts:22","resolveCaller@packages/core/src/caller-identity.ts:197","normaliseCallerId@packages/core/src/caller-identity.ts:84","applyAlias@packages/core/src/caller-identity.ts:134","assertRoleMayUseId@packages/core/src/caller-identity.ts:152","toCanonicalId@packages/core/src/caller-identity.ts:184"]
+    },
+    {
+      "id": "sch-3", "subsystem": "schemas", "type": "fact", "difficulty": "medium",
+      "question": "Which Zod schema defines a memory's canonical persisted shape, and which different schema actually parses a memory document on the way in from the markdown vault? Name both and the parse function, and explain the discrepancy in the flags and curator_note fields.",
+      "requiredSymbols": ["MemorySchema@packages/core/src/schemas/memory.ts:33","CuratorNoteSchema@packages/core/src/schemas/memory.ts:10","MemoryFrontmatterSchema@packages/core/src/store/markdown/memory-doc.ts:21","parseMemoryDocument@packages/core/src/store/markdown/memory-doc.ts:73","serializeMemoryDocument@packages/core/src/store/markdown/memory-doc.ts:50"]
+    },
+    {
+      "id": "sch-5", "subsystem": "schemas", "type": "trace", "difficulty": "medium",
+      "question": "When an agent submits memory input over MCP, which enums are the single source of truth for status/confidence, and which functions normalise free-form input through them before persistence? Name the enums, their derived Zod schemas, and the normalisation funnel.",
+      "requiredSymbols": ["MemoryStatus@packages/core/src/schemas/common.ts:26","Confidence@packages/core/src/schemas/common.ts:33","MemoryStatusSchema@packages/core/src/schemas/common.ts:31","ConfidenceSchema@packages/core/src/schemas/common.ts:38","normalizeMemoryInput@packages/core/src/constants.ts:61","normalizeEnum@packages/core/src/constants.ts:38","MemoryInputSchema@packages/core/src/schemas/memory.ts:69"]
+    },
+    {
+      "id": "sch-6", "subsystem": "schemas", "type": "fact", "difficulty": "medium",
+      "question": "What type represents an archived memory (tombstone) in the curator's evidence bundle, what source record does it derive from, and which function maps source to emitted item while guaranteeing the deleted body is never exposed?",
+      "requiredSymbols": ["TombstoneItem@packages/core/src/grooming-evidence.ts:115","GroomingTombstoneRecord@packages/core/src/grooming-evidence.ts:61","toTombstone@packages/core/src/grooming-evidence.ts:207","MemoryEvidenceBundle@packages/core/src/grooming-evidence.ts:127","curationContentFingerprint@packages/core/src/grooming-fingerprint.ts:61"]
+    }
+  ]
+}

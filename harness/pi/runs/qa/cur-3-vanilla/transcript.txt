@@ -1,0 +1,64 @@
+I have the full picture from reading `packages/core/src/grooming-validate.ts`. Here is the complete breakdown.
+
+---
+
+## Hard Guards in `validateOne` — Execution Order
+
+The function `validateOne` in `packages/core/src/grooming-validate.ts` applies **7 hard guards** in this order:
+
+### 1. Referential Guard
+- **Reject reason:** `"references a memory not in the evidence"`
+- **Helper delegated to:** `referencedMemoryIds(op)` — extracts the source memory IDs from the op by switching on `op.type`
+- **What it checks:** Every ID referenced by the operation exists as a key in `gate.items` (the evidence bundle map).
+
+### 2. Proposed-Source Guard
+- **Reject reason:** `"operates on a proposed memory"`
+- **Helpers delegated to:** `MUTATES_SOURCE.has(op.type)` (a `ReadonlySet` of `"archive" | "update" | "merge" | "split"`) and `referencedMemoryIds(op)`
+- **What it checks:** If the op type mutates a source, none of its referenced memory IDs may have `status === "proposed"` in the evidence bundle.
+
+### 3. Slice-Boundary Guard
+- **Reject reason:** `"would change a slice-boundary field (visibility)"`
+- **Helper delegated to:** `patchTouchesBoundary(patch)` — returns `patch.visibility !== undefined`
+- **What it checks:** An `update` op's patch must not attempt to change the `visibility` field (the only remaining slice-boundary field after `scope`/`project_key` were retired).
+
+### 4. Secret Guard
+- **Reject reason:** `"contains secret-looking material"`
+- **Helpers delegated to:**
+  - `newMemoriesOf(op)` — extracts brand-new `GroomingMemoryInput[]` the op introduces
+  - `memoryHasSecret(m)` — checks title, body, tags, and `applies_to` fields
+  - `patchHasSecret(patch)` — same check but over a `GroomingMemoryPatch`
+  - Both delegate to `textHasSecret(fields)` which calls `redactSecrets(field).count > 0` (from `grooming-redaction.ts`)
+- **What it checks:** No secret-looking material in any new memory or update patch.
+
+### 5. Empty Guard
+- **Reject reason:** `"would create an empty memory"`
+- **Helper delegated to:** `resultingContent(op, gate)` — computes the final `Content[]` the op would leave in the store (for `update`, this is the patch merged over the existing memory)
+- **What it checks:** No resulting content has `title.trim() === ""` or `body.trim() === ""`.
+
+### 6. Duplicate Guard
+- **Reject reason:** `"would duplicate an active memory"`
+- **Helpers delegated to:** `resultingContent(op, gate)` and `duplicatesActive(content, sources, activeMemories)` — which uses `curationContentFingerprint()` (from `grooming-fingerprint.ts`) to compare fingerprints against active memories, excluding the op's own sources
+- **What it checks:** No resulting content fingerprint matches an active memory that is not one of the op's own sources.
+
+### 7. Resurrection Guard
+- **Reject reason:** `"would resurrect archived content"`
+- **Helpers delegated to:** `resultingContent(op, gate)` and `matchesTombstone(content, tombstoneRefs)` (from `grooming-fingerprint.ts`)
+- **What it checks:** No resulting content matches any tombstone reference.
+
+---
+
+## Guards That Run Over Resulting Content (Not Raw Input)
+
+**Guards 5, 6, and 7** — the **empty**, **duplicate**, and **resurrection** guards — operate over the op's **resulting content**, not its raw input.
+
+This is explicitly documented in the file header comment:
+
+> *"empty/duplicate/resurrection: applied to the RESULTING content of every op (including an update's patched memory), not just brand-new memories."*
+
+All three delegate to `resultingContent(op, gate)`, which computes the final state:
+- For `create`/`merge`/`split`: the new memory(ies) as-is
+- For `update`: the patch **merged over** the existing memory (`op.patch.title ?? existing.title`, `op.patch.body ?? existing.body`)
+
+This means an `update` that would produce an empty title/body, duplicate an active memory, or resurrect archived content is caught even though the raw patch might look innocuous on its own.
+
+The first four guards (referential, proposed-source, slice-boundary, secret) inspect the **raw operation input** — its referenced IDs, type, patch fields, and new memory payloads.

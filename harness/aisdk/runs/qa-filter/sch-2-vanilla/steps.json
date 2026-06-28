@@ -1,0 +1,212 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about MCP (Model Context Protocol) boundary handling, specifically about how a request's caller identity is canonicalized. They want to know:\n1. Where the canonicalization happens at the MCP boundary\n2. The single resolver it calls\n3. Every internal guard that resolver applies before returning an actor_id\n\nLet me start by exploring the codebase to understand its structure and find MCP-related code.\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "."
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "MCP|mcp"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "This is a large codebase. Let me focus on finding the MCP boundary handling and caller identity canonicalization. Let me look at the mcp-server package structure.\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "packages/mcp-server"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "caller.*identity|canonicali[sz]e|actor_id"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "I found several relevant files. Let me look at the key files:\n1. `packages/core/src/caller-identity.ts` - the core caller identity resolution\n2. `packages/mcp-server/src/mcp/dispatch.ts` - the MCP dispatch layer\n3. `packages/mcp-server/tests/mcp/caller-resolution.mcp.test.ts` - tests for MCP caller resolution\n\nLet me read these files to understand the flow.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/caller-identity.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/dispatch.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "Now I need to find where the MCP boundary actually calls `resolveCaller`. The dispatch.ts file shows the MCP dispatch layer, but I need to find where the caller identity is resolved. Let me look at the tool context and how tools handle the caller identity. Let me also look at the `scopeAgentArgs` function mentioned in the comments.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "scopeAgentArgs"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "resolveCaller"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "",
+    "reasoning": "Now I can see the key file is `packages/mcp-server/src/mcp/visibility.ts` which contains `scopeAgentArgs` and calls `resolveCaller`. Let me read that file to understand the full flow.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/visibility.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/tests/mcp/caller-resolution.mcp.test.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 5,
+    "text": "",
+    "reasoning": "Now I have a clear picture. Let me also look at the tool handlers to see how they use `scopeAgentArgs` and trace the full flow. Let me also check the `rpc.ts` file to see how the MCP boundary receives requests.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/rpc.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/tools/remember.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 6,
+    "text": "",
+    "reasoning": "Now I have a complete picture. Let me also look at the HTTP/stdio entry points to see how the MCP boundary receives the request and passes the context (including the agentId from the token).\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "packages/mcp-server/src"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "agentId|agent_id.*context|bearer|token",
+          "path": "packages/mcp-server/src"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 7,
+    "text": "",
+    "reasoning": "Now let me look at the HTTP routes to see how the MCP boundary receives requests and passes the agentId from the token.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/http/routes.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/http/auth.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 8,
+    "text": "",
+    "reasoning": "Now I have a complete picture of the flow. Let me also look at the stdio entry point to see how it passes the agentId.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/bin/stdio.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 9,
+    "text": "",
+    "reasoning": "Now I have a complete picture. Let me also look at the `tool.ts` to see the ToolContext type definition.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/tool.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 10,
+    "text": "Now I have a complete picture of the flow. Let me verify the guards in `resolveCaller` one more time by carefully re-reading the core function:\n\n",
+    "reasoning": "Now I have a complete picture of the flow. Let me summarize what I've found:\n\n1. **Where canonicalization happens at the MCP boundary**: The canonicalization happens in `scopeAgentArgs` in `packages/mcp-server/src/mcp/visibility.ts`. This is called by each tool handler (like `remember`, `recall`, `flag-memory`) at the start of processing.\n\n2. **The single resolver it calls**: `scopeAgentArgs` calls `resolveCaller` from `@librarian/core` (specifically `packages/core/src/caller-identity.ts`).\n\n3. **The internal guards that `resolveCaller` applies before returning an `actor_id`**:\n\nLooking at `resolveCaller` in `packages/core/src/caller-identity.ts`, the guards are:\n\n1. **Input length guard** (in `normaliseCallerId`): Rejects raw input > 1024 chars before normalisation\n2. **Empty value guard** (in `normaliseCallerId`): Throws if normalised value is empty\n3. **Output length guard** (in `normaliseCallerId`): Rejects normalised output > 64 chars\n4. **Alias chain/loop guard** (in `applyAlias`): Rejects alias chains and loops\n5. **Token binding guard**: If `authenticatedAgentId` is set, the resolved actor_id must match the token-bound id (impersonation check)\n6. **Token allowlist guard**: If `allowedAgentIds` is set, the resolved actor_id must be in the allowlist\n7. **Reserved namespace guard** (in `assertRoleMayUseId`): \n   - `system-*` ids require `system` role\n   - `dashboard-*` ids require `admin` role\n   - `cli` id is not valid for `agent` role\n\nLet me re-read the code more carefully to make sure I have all the guards.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/caller-identity.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 11,
+    "text": "Here is the complete trace of caller-identity canonicalisation at the MCP boundary.\n\n---\n\n## Where canonicalisation happens at the MCP boundary\n\nThe canonicalisation occurs in **`scopeAgentArgs`** in `packages/mcp-server/src/mcp/visibility.ts` (lines 22–44). This function is the chokepoint called by every MCP tool handler (`remember`, `recall`, `flag-memory`, etc.) at the start of processing. It strips the `admin` flag from caller input and, for agent-role calls, resolves the `agent_id` to a single canonical `actor_id`.\n\nThe request flows through the MCP boundary as follows:\n\n1. **HTTP**: `authenticateMcp()` in `packages/mcp-server/src/http/auth.ts` extracts the bearer token and resolves `{ role, agentId }` (the token-bound `agentId` becomes `context.agentId`).\n2. **Stdio**: `packages/mcp-server/src/bin/stdio.ts` reads `LIBRARIAN_STDIO_AGENT_ID` from the environment into `context.agentId`.\n3. **Dispatch**: `dispatchMcp()` in `packages/mcp-server/src/mcp/dispatch.ts` wraps the context into a `ToolContext` and routes to the tool handler.\n4. **Tool handler**: Each tool (e.g., `remember` in `packages/mcp-server/src/mcp/tools/remember.ts`) calls `scopeAgentArgs(args, context)`.\n5. **`scopeAgentArgs`**: Calls the single resolver `resolveCaller` with the request-body `agent_id` as `rawAgentId` and the token-bound `context.agentId` as `authenticatedAgentId`.\n\n---\n\n## The single resolver it calls\n\n**`resolveCaller`** in `packages/core/src/caller-identity.ts` (lines 197–246).\n\nThis is the pure, I/O-free resolver that every trust boundary (MCP, CLI, dashboard, scheduler) calls exactly once. It takes three identity sources with explicit precedence:\n- `injectedAgentId` (highest trust — trusted wrapper/transport)\n- `rawAgentId` (lowest trust — untrusted request body)\n- `authenticatedAgentId` (token-bound id)\n\n---\n\n## Every internal guard `resolveCaller` applies before returning `actor_id`\n\nThe resolver applies **seven distinct guards**, in order:\n\n### 1. Raw input length guard (in `normaliseCallerId`, line 87–89)\nRejects any raw id exceeding `MAX_RAW_LENGTH` (1024 chars) before any Unicode processing.\n\n### 2. Empty-after-normalisation guard (in `normaliseCallerId`, line 100)\nThrows if the normalised value is empty (e.g., input was only whitespace/punctuation).\n\n### 3. Output length guard (in `normaliseCallerId`, line 101–103)\nRejects any normalised id exceeding `MAX_ID_LENGTH` (64 chars).\n\n### 4. Alias chain/loop guard (in `applyAlias`, lines 143–147)\nRejects alias chains (a→b→c) and loops (a→b→a) by checking whether the alias target is itself a key in the alias map. Only single-hop aliases are permitted.\n\n### 5. Missing-identity guard (in `resolveCaller`, lines 205–210)\nIf no identity source is supplied (`candidate === undefined`), throws unless `allowMissingDuringMigration` is set, in which case it returns the legacy `unknown-agent` sentinel.\n\n### 6. Token binding guard (in `resolveCaller`, lines 217–224)\nIf `authenticatedAgentId` is present (a token mapped to a specific agent), the resolved `actor_id` must match the token-bound id after normalisation and aliasing. Mismatch throws with an impersonation error.\n\n### 7. Token allowlist guard (in `resolveCaller`, lines 227–232)\nIf `allowedAgentIds` is provided and non-empty, the resolved `actor_id` must be in the allowlist (after normalising each allowlist entry).\n\n### 8. Reserved namespace guard (in `assertRoleMayUseId`, lines 152–168)\nThree sub-guards enforced by role:\n- **`system-*` prefix**: Only valid for `role: \"system\"` callers.\n- **`dashboard-*` prefix**: Only valid for `role: \"admin\"` callers.\n- **`cli` id**: Not valid for `role: \"agent\"` callers.\n\n---\n\nAfter all guards pass, `resolveCaller` returns a `ResolvedCaller` object with the canonical `actor_id` (and optional provenance fields `raw_id`, `injected_id`, `authenticated_id`, `alias_applied`).",
+    "reasoning": "Now I have a complete picture. Let me provide a thorough answer.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

@@ -1,0 +1,59 @@
+{
+  "symbol": "searchReferences",
+  "old": "searchReferences",
+  "new": "searchReferences2",
+  "metric": "semantic",
+  "outcome": "green",
+  "recall": 1,
+  "precision": 0.8636363636363636,
+  "tpSemantic": 19,
+  "introducedTotal": 22,
+  "totalGtEditSites": 19,
+  "groundTruthEditSitesByFile": {
+    "packages/core/src/index.ts": 1,
+    "packages/core/src/store/corpus-index.ts": 1,
+    "packages/core/src/store/librarian-store.ts": 1,
+    "packages/core/tests/store/corpus-index.test.ts": 3,
+    "packages/core/tests/store/reference-search.test.ts": 13
+  },
+  "trueRenamedByFile": {
+    "packages/core/src/store/corpus-index.ts": 1,
+    "packages/core/src/store/librarian-store.ts": 1,
+    "packages/core/src/index.ts": 1,
+    "packages/core/tests/store/corpus-index.test.ts": 3,
+    "packages/core/tests/store/reference-search.test.ts": 13
+  },
+  "introducedByFile": {
+    "packages/core/src/index.ts": 1,
+    "packages/core/src/store/corpus-index.ts": 1,
+    "packages/core/src/store/librarian-store.ts": 1,
+    "packages/core/tests/store/corpus-index.test.ts": 5,
+    "packages/core/tests/store/reference-search.test.ts": 14
+  },
+  "definition": "packages/core/src/store/corpus-index.ts:161",
+  "defResolved": "packages/core/src/store/corpus-index.ts:161",
+  "resolveDegraded": false,
+  "newTokenPreexisted": 0,
+  "buildExit": 0,
+  "typecheckExit": 0,
+  "tamper": {
+    "tampered": false,
+    "files": []
+  },
+  "reformatted": {
+    "detected": true,
+    "files": [
+      "packages/core/tests/store/reference-search.test.ts"
+    ]
+  },
+  "changedFiles": [
+    "packages/core/src/index.ts",
+    "packages/core/src/store/corpus-index.ts",
+    "packages/core/src/store/librarian-store.ts",
+    "packages/core/tests/store/corpus-index.test.ts",
+    "packages/core/tests/store/reference-search.test.ts"
+  ],
+  "notes": [
+    "project files: 640"
+  ]
+}

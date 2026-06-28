@@ -1,0 +1,167 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user wants to understand how an agent's identity is established and enforced for a write tool in this codebase. They want to trace the flow from HTTP bearer token to the agent_id that determines where files are stored. I need to find all functions involved in this identity chain, including any impersonation guards.\n\nLet me start by exploring the codebase structure to understand what we're working with.\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "."
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "bearer"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "agent_id"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "Let me focus on the key files related to authentication and identity resolution. The main files seem to be:\n1. `packages/mcp-server/src/http/auth.ts` - handles bearer token authentication\n2. `packages/mcp-server/src/mcp/dispatch.ts` - handles tool dispatch and identity\n3. `packages/mcp-server/src/mcp/visibility.ts` - resolves agent_id\n4. `packages/core/src/caller-identity.ts` - caller identity types\n\nLet me read these key files to understand the flow.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/http/auth.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/dispatch.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/visibility.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "Now I need to look at the `resolveCaller` function in `@librarian/core` which is the core identity resolver. Let me also look at the caller-identity module and how the HTTP routes wire this all together.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/caller-identity.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/http/routes.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "Now I have a good picture of the flow. Let me also look at the specific write tool handlers (like `remember.ts`) to see how they use the scoped args, and also look at the impersonation guard test to understand the exact mechanism.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/tools/remember.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/tools/flag-memory.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/tests/mcp/flag-memory.test.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "",
+    "reasoning": "Now let me also look at the RPC handler to see how the context flows from the HTTP layer to the dispatch layer, and also check the DB token verification to complete the picture.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/rpc.ts"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "verifyDbToken|verifyAgentToken"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 5,
+    "text": "",
+    "reasoning": "Let me also look at the `verifyAgentToken` function and the bin/http.ts to see how the verifyDbToken is wired up.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/auth/agent-tokens.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/bin/http.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 6,
+    "text": "",
+    "reasoning": "Now I have a comprehensive picture of the identity flow. Let me also check the `recall.ts` tool to see how it handles identity, and look at the caller-resolution test to make sure I understand the full flow.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/tools/recall.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/tests/mcp/caller-resolution.mcp.test.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 7,
+    "text": "Now I have a complete picture. Let me provide a thorough answer tracing the full identity chain.\n\n---\n\n## Agent Identity Flow: HTTP Bearer Token → `agent_id` on Disk\n\nThe identity chain flows through **8 distinct layers**, with the impersonation guard sitting at the core resolver. Here is every function that touches identity, in call order:\n\n---\n\n### 1. HTTP Route Handler (Entry Point)\n\n**File:** `packages/mcp-server/src/http/routes.ts`\n\n- **`createRouteHandler(deps)`** — Factory that returns the per-request handler. For `POST /mcp` it calls `authenticateMcp()` and passes the result into the MCP payload handler:\n\n```ts\n// Line 145-159\nconst result = authenticateMcp(req, auth, \"public\");\nif (!result) return sendUnauthorized(res);\n// ...\nconst response = await handleMcpPayload(store, payload, {\n  role: result.role,\n  agentId: result.agentId,   // ← token-bound agentId flows downstream\n});\n```\n\n---\n\n### 2. HTTP Authentication Layer\n\n**File:** `packages/mcp-server/src/http/auth.ts`\n\n- **`authenticateMcp(req, config, surface)`** (line 64) — Main entry point. Branches on `surface`: `\"internal\"` → admin (no bearer needed); `\"public\"` → calls `resolveAgent()`.\n\n- **`resolveAgent(req, config)`** (line 85) — Extracts the Bearer token from `req.headers.authorization` and checks three sources in order:\n  1. **`config.agentTokenMap`** — Per-agent tokens from `LIBRARIAN_AGENT_TOKENS` env var. Match returns `{ role: \"agent\", agentId }` with the mapped agent ID.\n  2. **`config.agentToken`** — Shared token from `LIBRARIAN_AGENT_TOKEN`. Match returns `{ role: \"agent\" }` with **no** `agentId` (unbound).\n  3. **`config.verifyDbToken(token)`** — Dashboard-minted tokens. Returns `{ agentId }` on match.\n\n- **`timingSafeEqual(a, b)`** (line 153) — Constant-time string comparison to prevent timing attacks on token matching.\n\n- **`parseAgentTokenMap(value)`** (line 174) — Parses `LIBRARIAN_AGENT_TOKENS` env var (format: `agent_id:token,agent_id:token`) into a `Map<string, string>`. Validates no duplicate agent IDs or tokens.\n\n---\n\n### 3. DB Token Verification (Dashboard-Minted Tokens)\n\n**File:** `packages/core/src/auth/agent-tokens.ts`\n\n- **`verifyAgentToken(store, presented)`** (line 102) — Verifies tokens in shape `lib.<id>.<secret>`:\n  1. Splits on `.` to extract `id` and `secret`.\n  2. Looks up the stored record by `agent_token:<id>` key.\n  3. Recomputes `SHA-256(salt:secret)` and compares timing-safe against the stored hash.\n  4. Returns `{ agentId: record.agentId }` on success, `null` on failure.\n\nThis function is wired into the auth config in **`packages/mcp-server/src/bin/http.ts`** (line 173):\n\n```ts\nverifyDbToken: (token) => {\n  try { return verifyAgentToken(store, token); }\n  catch { return null; }\n},\n```\n\n---\n\n### 4. JSON-RPC Envelope\n\n**File:** `packages/mcp-server/src/mcp/rpc.ts`\n\n- **`handleMcpPayload(store, payload, context)`** (line 46) — Accepts single or batch JSON-RPC messages. Passes `context` (containing `role` and `agentId`) through to each message.\n\n- **`handleMcpMessage(store, message, context)`** (line 28) — Validates the JSON-RPC envelope and calls `dispatchMcp(store, method, params, context)`.\n\n---\n\n### 5. MCP Dispatch\n\n**File:** `packages/mcp-server/src/mcp/dispatch.ts`\n\n- **`dispatchMcp(store, method, params, context)`** (line 16) — Routes by method. For `tools/call`, invokes `callTool()`.\n\n- **`callTool(store, name, args, context)`** (line 79) — Looks up the tool, checks `adminOnly`, calls **`warnIfMissingIdentity()`** for observability, then invokes `tool.handler(store, args, context)`.\n\n- **`warnIfMissingIdentity(name, args, context)`** (line 105) — Soft-migration observability. Logs a warning when an agent call carries no identity (no `context.agentId` and no `args.agent_id`), noting the fallback to `DEFAULT_AGENT_ID` (`\"unknown-agent\"`).\n\n---\n\n### 6. Tool Handler (Write Tool Example: `remember`)\n\n**File:** `packages/mcp-server/src/mcp/tools/remember.ts`\n\n- **`handler(store, args, context)`** (line 30) — The tool handler calls **`scopeAgentArgs(args, context)`** to resolve the canonical `agent_id`:\n\n```ts\nconst scoped = scopeAgentArgs(args, context);\n// ...\nconst result = store.createMemory(scoped, {});  // scoped.agent_id is used\n```\n\n---\n\n### 7. Visibility / Agent Scoping\n\n**File:** `packages/mcp-server/src/mcp/visibility.ts`\n\n- **`scopeAgentArgs(args, context)`** (line 22) — The chokepoint for all agent-facing tools:\n  1. Deletes `scoped.admin` (agents cannot set admin flag).\n  2. For `role === \"admin\"`, sets `scoped.admin = true` and returns early.\n  3. For agents, calls **`resolveCaller()`** with:\n     - `rawAgentId`: from `args.agent_id` (untrusted, from request body)\n     - `authenticatedAgentId`: from `context.agentId` (token-bound, trusted)\n     - `allowMissingDuringMigration: true` (soft-mode fallback)\n  4. Sets `scoped.agent_id = resolved.actor_id`.\n\n---\n\n### 8. Core Caller Identity Resolver (The Impersonation Guard Lives Here)\n\n**File:** `packages/core/src/caller-identity.ts`\n\n- **`resolveCaller(input)`** (line 197) — The central identity resolution function. Steps:\n  1. **Precedence selection** via `firstSupplied()`: `injectedAgentId` > `rawAgentId` > `authenticatedAgentId`.\n  2. **Normalisation**: `normaliseCallerId(candidate)` — collapses free-form names to canonical `^[a-z0-9]+(-[a-z0-9]+)*$` format (e.g., `\"Claude Code\"` → `\"claude-code\"`).\n  3. **Alias application**: `applyAlias(normalised, aliases)` — single-hop alias resolution (chains/loops rejected).\n  4. **Impersonation guard** (lines 217–224):\n     ```ts\n     if (hasValue(input.authenticatedAgentId)) {\n       const boundId = toCanonicalId(input.authenticatedAgentId, aliases);\n       if (actorId !== boundId) {\n         throw new Error(\n           `caller id \"${actorId}\" does not match token-bound id \"${boundId}\" (possible impersonation)`,\n         );\n       }\n     }\n     ```\n     This is the critical check: when a token is bound to a specific agent, the resolved `actorId` **must** match the token-bound ID after normalisation and aliasing. A mismatch throws an impersonation error.\n  5. **Allowlist check** (lines 227–232): If `allowedAgentIds` is set, the resolved ID must be in the list.\n  6. **Reserved namespace gate**: `assertRoleMayUseId(actorId, role)` — agents cannot use `system-*`, `dashboard-*`, or `cli` IDs.\n  7. **Soft-mode fallback**: If no candidate exists and `allowMissingDuringMigration` is true, returns `{ actor_id: DEFAULT_AGENT_ID (\"unknown-agent\") }`.\n\n- **`normaliseCallerId(raw)`** (line 84) — Unicode normalisation (NFKD), strip combining marks, lowercase, replace non-alphanumeric runs with `-`, collapse multiple dashes, trim leading/trailing dashes. Enforces 64-char max.\n\n- **`applyAlias(id, aliases)`** (line 134) — Single-hop alias resolution. Rejects chains and loops.\n\n- **`assertRoleMayUseId(id, role)`** (line 152) — Rejects reserved IDs for unauthorized roles.\n\n- **`isReservedId(id)`** (line 108) — Checks `system-`, `dashboard-`, `cli` prefixes.\n\n- **`toCanonicalId(raw, aliases)`** (line 184) — Normalise then alias; exported for Phase-3 backfill.\n\n- **`firstSupplied(...values)`** (line 175) — Returns the first non-empty string from the identity sources.\n\n- **`hasValue(value)`** (line 171) — Checks for non-empty, non-blank string.\n\n---\n\n### Summary: The Complete Chain\n\n```\nHTTP Bearer Token\n    ↓\nauthenticateMcp() [routes.ts:145]\n    ↓\nresolveAgent() [auth.ts:85]\n    ├── timingSafeEqual() vs agentTokenMap → { agentId: \"codex\" }\n    ├── timingSafeEqual() vs agentToken → { } (unbound)\n    └── verifyDbToken() → verifyAgentToken() [agent-tokens.ts:102] → { agentId }\n    ↓\nhandleMcpPayload() [rpc.ts:46] — passes { role, agentId } as context\n    ↓\ndispatchMcp() → callTool() [dispatch.ts:79]\n    ↓\ntool.handler() e.g., remember.handler() [remember.ts:30]\n    ↓\nscopeAgentArgs() [visibility.ts:22]\n    ↓\nresolveCaller() [caller-identity.ts:197]\n    ├── normaliseCallerId() — \"Claude Code\" → \"claude-code\"\n    ├── applyAlias() — semantic alias mapping\n    ├── ★ IMPERSONATION GUARD ★ — actorId must match token-bound authenticatedAgentId\n    ├── assertRoleMayUseId() — reserved namespace gate\n    └── fallback to \"unknown-agent\" if nothing supplied (soft mode)\n    ↓\nscoped.agent_id = resolved.actor_id\n    ↓\nstore.createMemory(scoped, {}) — agent_id written to disk\n```",
+    "reasoning": "Now I have a complete picture of the identity flow. Let me trace it from the HTTP bearer token all the way to the agent_id that determines where files are stored.\n\nThe flow is:\n\n1. **HTTP Layer** (`packages/mcp-server/src/http/routes.ts`):\n   - `createRouteHandler` handles incoming requests\n   - For `/mcp` POST, it calls `authenticateMcp(req, auth, \"public\")` \n   - The result includes `role` and optionally `agentId`\n   - These are passed to `handleMcpPayload(store, payload, { role: result.role, agentId: result.agentId })`\n\n2. **Authentication** (`packages/mcp-server/src/http/auth.ts`):\n   - `authenticateMcp` - main entry point, checks surface type\n   - `resolveAgent` - extracts Bearer token from `Authorization` header and matches against:\n     - `agentTokenMap` (per-agent tokens from `LIBRARIAN_AGENT_TOKENS`)\n     - `agentToken` (shared token from `LIBRARIAN_AGENT_TOKEN`)\n     - `verifyDbToken` (dashboard-minted tokens)\n   - `timingSafeEqual` - constant-time comparison for tokens\n   - `parseAgentTokenMap` - parses `LIBRARIAN_AGENT_TOKENS` env var into agent_id:token pairs\n\n3. **DB Token Verification** (`packages/core/src/auth/agent-tokens.ts`):\n   - `verifyAgentToken` - verifies dashboard-minted tokens (shape: `lib.<id>.<secret>`)\n   - Returns `{ agentId }` on success, `null` on failure\n\n4. **RPC Layer** (`packages/mcp-server/src/mcp/rpc.ts`):\n   - `handleMcpPayload` / `handleMcpMessage` - JSON-RPC envelope handlers\n   - Pass context through to `dispatchMcp`\n\n5. **Dispatch** (`packages/mcp-server/src/mcp/dispatch.ts`):\n   - `dispatchMcp` - routes to the right tool handler\n   - `callTool` - invokes the tool handler with context\n   - `warnIfMissingIdentity` - logs when no identity is supplied (soft-migration observability)\n\n6. **Tool Handler** (e.g., `packages/mcp-server/src/mcp/tools/remember.ts`):\n   - Calls `scopeAgentArgs(args, context)` to resolve the final agent identity\n   - The scoped args are then used for the actual operation (createMemory, recall, etc.)\n\n7. **Visibility/Scoping** (`packages/mcp-server/src/mcp/visibility.ts`):\n   - `scopeAgentArgs` - strips `admin` from input, calls `resolveCaller` for agents\n   - Passes `rawAgentId` (from request body) and `authenticatedAgentId` (from token) to the resolver\n\n8. **Caller Identity Resolution** (`packages/core/src/caller-identity.ts`):\n   - `resolveCaller` - the core identity resolver that picks the best identity candidate from injected, raw, or authenticated sources\n   - `normaliseCallerId` - converts free-form names to canonical format\n   - `applyAlias` - applies configured aliases\n   - **Impersonation guard**: When `authenticatedAgentId` is set, the resolved `actorId` must match the token-bound id after normalisation and aliasing, otherwise throws an impersonation error\n   - `assertRoleMayUseId` - prevents agents from using reserved system/dashboard/cli IDs\n   - `isReservedId` - checks if an ID is in a reserved namespace\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

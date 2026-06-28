@@ -1,0 +1,13 @@
+{"t":1782664781397,"tool":"list_dir","path":"."}
+{"t":1782664781401,"tool":"grep","pattern":"authenticateMcp"}
+{"t":1782664781401,"tool":"grep","pattern":"adminOnly"}
+{"t":1782664787903,"tool":"read_file","path":"packages/mcp-server/src/http/auth.ts"}
+{"t":1782664787903,"tool":"read_file","path":"packages/mcp-server/src/http/routes.ts"}
+{"t":1782664787903,"tool":"read_file","path":"packages/mcp-server/src/mcp/dispatch.ts"}
+{"t":1782664798860,"tool":"read_file","path":"packages/mcp-server/src/mcp/tool.ts"}
+{"t":1782664798860,"tool":"read_file","path":"packages/mcp-server/src/trpc/context.ts"}
+{"t":1782664798860,"tool":"read_file","path":"packages/mcp-server/src/mcp/tools/index.ts"}
+{"t":1782664802045,"tool":"read_file","path":"packages/mcp-server/tests/mcp/tool-registry.test.ts"}
+{"t":1782664806412,"tool":"grep","pattern":"createServer|createRouteHandler"}
+{"t":1782664807744,"tool":"read_file","path":"packages/mcp-server/src/http/server.ts"}
+{"t":1782664810423,"tool":"read_file","path":"packages/mcp-server/src/bin/http.ts"}

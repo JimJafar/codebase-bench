@@ -1,0 +1,101 @@
+I now have complete, verified evidence. Here's the full answer.
+
+---
+
+## Two Listeners
+
+Both are instantiated in `createHttpServer` calls in **`packages/mcp-server/src/bin/http.ts`** (lines ~187-200) and started on separate ports:
+
+| Listener | Surface | Bind | Paths served |
+|---|---|---|---|
+| **Public** | `"public"` | `LIBRARIAN_HOST:LIBRARIAN_PORT` (default `127.0.0.1:3838`) | `/healthz` (GET), `/primer.md` (GET), `/mcp` (GET+POST), `/transcript` (POST) |
+| **Internal** | `"internal"` | `LIBRARIAN_TRPC_HOST:LIBRARIAN_TRPC_PORT` (default `127.0.0.1:3840`) | `/trpc/*` only |
+
+The routing logic is in `createRouteHandler()` at **`packages/mcp-server/src/http/routes.ts:53`**. The `trpcHandler` is only created when `surface === "internal"` (line 62), so `/trpc/*` on the public listener falls through to the 404 floor.
+
+---
+
+## What `authenticateMcp` Resolves Per Surface
+
+**`authenticateMcp()`** in **`packages/mcp-server/src/http/auth.ts:64`** branches on the `surface` parameter:
+
+### Internal surface → `admin`
+
+```ts
+if (surface === "internal") return { role: "admin" };  // line 70
+```
+
+The internal listener is trusted by socket isolation (ADR 0008 P3). No bearer token is checked — the loopback/internal-docker-network binding is the security boundary.
+
+### Public surface → `agent` or `null`
+
+For the public surface, it runs through `resolveAgent()` (line 85), which checks:
+1. Per-agent token map (`agentTokenMap`) — timing-safe compare
+2. Single agent token (`agentToken`)
+3. DB-minted tokens via `verifyDbToken` callback
+
+All three paths return `{ role: "agent", agentId? }`. If none match, the `allowNoAuth` bypass (line 79) returns `{ role: "agent" }`. Otherwise it returns `null` → 401.
+
+---
+
+## Why `/mcp` Can Never Resolve to `admin`
+
+There is **no code path** in `authenticateMcp` that returns `role: "admin"` on the public surface. The function structure makes this structural:
+
+1. The `surface === "internal"` guard (line 70) is the **only** line that returns `admin`. The public surface skips it.
+2. `resolveAgent()` (line 85) is explicitly typed and documented to "never admin" — every return arm produces `{ role: "agent" }`.
+3. The `allowNoAuth` fallback (line 79) explicitly grants `agent` — the comment says "grant AGENT (never admin)".
+
+The route handler at `routes.ts:145` calls `authenticateMcp(req, auth, "public")` — hardcoding the surface string. Even if someone presented the admin token on the public `/mcp` endpoint, `resolveAgent` would never match it (it checks `agentToken`/`agentTokenMap`/`verifyDbToken`, not `adminToken`).
+
+This is the core security guarantee of ADR 0008 P3: **the socket is the admin gate, not the token**.
+
+---
+
+## Where `adminOnly` Is Actually Enforced
+
+The `adminOnly` flag is defined in the `ToolDefinition` interface at **`packages/mcp-server/src/mcp/tool.ts:33`**:
+
+```ts
+adminOnly?: boolean;
+```
+
+It is enforced at two levels:
+
+### 1. MCP dispatch gate — `callTool()` in **`packages/mcp-server/src/mcp/dispatch.ts:87-88`**
+
+```ts
+if (tool.adminOnly && context.role !== "admin") {
+  throw new Error(`Tool ${name} requires admin authorization.`);
+}
+```
+
+### 2. Visibility filtering — `toolsForRole()` in **`packages/mcp-server/src/mcp/dispatch.ts:123-126`**
+
+```ts
+function toolsForRole(role: ToolContext["role"]): ToolDefinition[] {
+  if (role === "admin") return tools;
+  return tools.filter((tool) => !tool.adminOnly);
+}
+```
+
+Admin callers see all tools; agent callers never see `adminOnly` tools in `tools/list`.
+
+### But none of the seven tools set it
+
+The registry in **`packages/mcp-server/src/mcp/tools/index.ts:14-22`** registers exactly: `recall`, `remember`, `flagMemory`, `storeHandoff`, `listHandoffs`, `claimHandoff`, `searchReferences`. None of them include `adminOnly: true` in their definition.
+
+**The `adminOnly` gate exists for future admin-facing MCP tools, not the current seven.** The seven tools are agent-facing by design — they're the tools harness integrations call. Admin operations (CRUD on memories, vault management, auth configuration, token lifecycle, backup triggers, intake runs, etc.) live exclusively in the **tRPC API** served on the internal listener.
+
+Every tRPC procedure across all routers (`memories`, `handoffs`, `vault`, `backup`, `grooming`, `intake`, `tokens`, `auth`, `autoupdate`, etc.) uses `adminProcedure` from **`packages/mcp-server/src/trpc/trpc.ts:17`**:
+
+```ts
+export const adminProcedure = t.procedure.use(function requireAdmin(opts) {
+  if (opts.ctx.role !== "admin") {
+    throw new TRPCError({ code: "UNAUTHORIZED" });
+  }
+  return opts.next({ ctx: opts.ctx });
+});
+```
+
+The tRPC context factory at **`packages/mcp-server/src/trpc/context.ts:51`** calls `authenticateMcp(req, deps.auth, "internal")` — which always returns `admin`. So the `adminProcedure` middleware always passes in production (the socket isolation is the real gate), but it provides defense-in-depth and a clean type contract for any future scenario where the internal listener might share a surface.

@@ -1,0 +1,160 @@
+I now have a complete picture of the `update` operation flow. Let me trace it systematically from `validateOne` through to the apply verdict and execution.
+
+---
+
+## Complete `update` Operation Flow
+
+### 1. Validation Phase — `validateOne` in `packages/core/src/grooming-validate.ts`
+
+Entry point: `validateOne(op: GroomingOperation, gate: Gate)` at line 111.
+
+#### Step 1a: Resolve referenced IDs
+```
+referencedMemoryIds(op)  →  [op.source_memory_id]   (line 167-169)
+```
+
+#### Step 1b: Guard 1 — Referential (shared)
+Lines 115-117: Iterates `memoryIds`, checks `gate.items.has(id)`. Rejects with `"references a memory not in the evidence"`.
+
+#### Step 1c: Guard 2 — Proposed-source (shared with archive/merge/split)
+Lines 121-125: Since `update` ∈ `MUTATES_SOURCE` (line 70-75), iterates source IDs and rejects if any has `status === "proposed"` with reason `"operates on a proposed memory"`.
+
+#### Step 1d: Guard 3 — Slice-boundary (**update-specific**)
+Lines 130-132:
+```
+patchTouchesBoundary(op.patch)  →  patch.visibility !== undefined   (line 217-219)
+```
+Rejects with `"would change a slice-boundary field (visibility)"`.
+
+#### Step 1e: Guard 4 — Secret (partial update-specific)
+Lines 135-138:
+- `newMemoriesOf(op)` returns `[]` for update (line 176-187, falls to `default`)
+- **Update-specific**: `patchHasSecret(op.patch)` (line 225-232):
+  ```
+  textHasSecret([patch.title ?? "", patch.body ?? "", ...(patch.tags ?? []), ...(patch.applies_to ?? [])])
+  ```
+  Which calls `redactSecrets(field).count > 0` (line 234-236) from `packages/core/src/grooming-redaction.ts`.
+
+Rejects with `"contains secret-looking material"`.
+
+#### Step 1f: Guard 5 — Empty / Duplicate / Resurrection (over resulting content)
+Lines 142-152:
+
+**Resulting content computation** (update-specific branch, lines 204-208):
+```
+resultingContent(op, gate)  →
+  const existing = gate.items.get(op.source_memory_id);
+  [{ title: op.patch.title ?? existing.title, body: op.patch.body ?? existing.body }]
+```
+
+- **Empty check** (line 143): `c.title.trim() === "" || c.body.trim() === ""` → rejects `"would create an empty memory"`
+- **Duplicate check** (line 147): `duplicatesActive(c, sources, gate.activeMemories)` (lines 241-250):
+  - Computes `curationContentFingerprint(content.title, content.body)` from `packages/core/src/grooming-fingerprint.ts` (line 61-63, which calls `redactSecrets` then `contentFingerprint`)
+  - Compares against all active memories (excluding the op's own sources)
+  - Rejects `"would duplicate an active memory"`
+- **Resurrection check** (line 150): `matchesTombstone(c, gate.tombstoneRefs)` from `packages/core/src/grooming-fingerprint.ts` (lines 93-107):
+  - Computes fingerprint and normalized title via `curationContentFingerprint` / `curationNormalizedTitle`
+  - Rejects `"would resurrect archived content"`
+
+#### Step 1g: Approval flag
+Line 154:
+```
+touchesProtected(op, gate.items)  →  sourceProtected(op.source_memory_id)   (line 269-270)
+```
+Returns `{ decision: "accept", targetRequiresApproval: boolean }`.
+
+---
+
+### 2. Apply Phase — `applyOperations` in `packages/core/src/grooming-apply.ts`
+
+Entry: `applyOperations(validated, context, deps)` at line 84.
+
+For each accepted operation:
+
+#### Step 2a: Decision — `decideApplication` in `packages/core/src/curator-apply-policy.ts`
+Lines 109-114 call:
+```
+decideApplication({
+  operation: "update",
+  confidence: operation.confidence,
+  threshold: deps.confidenceThreshold,
+  targetRequiresApproval: outcome.targetRequiresApproval,
+})
+```
+
+`decideApplication` (lines 39-45) evaluates in order:
+1. `noop` → skip (not update)
+2. `forceProposal === true` → propose
+3. `targetRequiresApproval` → propose
+4. `archive` or `split` → propose (not update)
+5. **Final**: `confidence >= threshold ? "apply" : "propose"`
+
+---
+
+### 3. Execution Phase
+
+#### Path A: Auto-apply (`decision === "apply"`)
+
+`applyOp(op, exec)` at lines 153-179, update branch (lines 157-159):
+```
+c.store.updateMemory(op.source_memory_id, op.patch, c.actorId);
+return [op.source_memory_id];
+```
+
+#### Path B: Propose (`decision === "propose"`)
+
+`proposeOp(op, exec)` at lines 186-265, update branch (lines 223-237):
+```
+const existing = c.store.getMemory(op.source_memory_id);
+if (!existing) throw new Error("update source missing from store");
+return [
+  createMemory(
+    c,
+    correctedMemory(existing, op.patch),   // ← content computation
+    [op.source_memory_id],
+    { requiresApproval: true },
+    provenance("update", op.rationale),
+  ).id,
+];
+```
+
+**`correctedMemory`** (lines 334-345) — the authoritative content reconstruction:
+```
+{
+  title: patch.title ?? existing.title,
+  body: patch.body ?? existing.body,
+  applies_to: patch.applies_to ?? existing.applies_to,
+  confidence: patch.confidence ?? existing.confidence,
+  tags: patch.tags ?? existing.tags,
+}
+```
+
+**`provenance`** (lines 281-283):
+```
+{ proposed_action: "update", rationale: redactSecrets(rationale).redacted }
+```
+
+**`createMemory`** → `buildCreateCall` (lines 290-316) constructs the store call with `curator_note` containing `run_id`, `supersedes`, `source: "grooming"`, `proposed_action`, and `rationale`.
+
+---
+
+### 4. Audit Recording
+
+`record(deps, op, status, rationale, targets, payload)` (lines 347-365) calls `deps.store.recordCurationOperation` with:
+- `operation_type: "update"`
+- `source_memory_ids: [op.source_memory_id]` (from `sourceMemoryIds`, line 394-396)
+- `proposed_payload: { source_memory_id, patch }` (from `operationPayload`, line 377-378)
+- `rationale` redacted via `redactSecrets(rationale).redacted`
+
+---
+
+### Summary of Update-Specific Helpers
+
+| Helper | File | Purpose |
+|--------|------|---------|
+| `patchTouchesBoundary` | `grooming-validate.ts:217` | Guards against visibility changes |
+| `patchHasSecret` | `grooming-validate.ts:225` | Secret detection on patch fields |
+| `resultingContent` (update branch) | `grooming-validate.ts:204-208` | Merges patch over existing for empty/dup/resurrection checks |
+| `touchesProtected` (update branch) | `grooming-validate.ts:269-270` | Checks if source memory requires approval |
+| `correctedMemory` | `grooming-apply.ts:334` | Reconstructs full memory from store + patch for proposals |
+| `provenance` | `grooming-apply.ts:281` | Stamps `proposed_action: "update"` on proposal |

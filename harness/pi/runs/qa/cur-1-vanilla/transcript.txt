@@ -1,0 +1,156 @@
+Now I have all the information needed. Let me compile a thorough answer.
+
+---
+
+## The Curator's Job Across Intake and Grooming
+
+The curator is the system's **memory curation engine** — it decides what to do with incoming knowledge (intake) and how to maintain the existing corpus (grooming). Both modes share one unified prompt (`CURATOR_PROMPT_VERSION = "v5.4"`) in [`buildCuratorPrompt`](packages/core/src/curator-prompt.ts), one decision function (`decideApplication`), and one operation vocabulary (`CuratorOperationType`).
+
+### The Six Operation Types
+
+The unified vocabulary is defined in [`CuratorOperationType`](packages/core/src/curator-apply-policy.ts):
+
+```ts
+export type CuratorOperationType = "create" | "update" | "merge" | "split" | "archive" | "noop";
+```
+
+Intake uses a **judgment** wire format (six actions) that maps onto these six operations via [`INTAKE_OPERATION_OF`](packages/core/src/intake/apply.ts): `augment` and `supersede` both map to `"update"`.
+
+Below, for each operation type, I enumerate (a) the schema, (b) the hard guards in `validateOperations`, and (c) what `decideApplication` does.
+
+---
+
+### 1. `create`
+
+**(a) Schema:**
+- **Grooming:** [`CreateSchema`](packages/core/src/grooming-output.ts) — `{ type: "create", memory: MemoryInput, rationale, confidence }`
+- **Intake:** [`CreateJudgment`](packages/core/src/intake/judge.ts) — `{ action: "create", title, body, tags, rationale, confidence }`
+
+**(b) Hard guards in `validateOperations`** ([`validateOne`](packages/core/src/grooming-validate.ts)):
+- **Referential:** N/A — `create` has no source memory ids to resolve.
+- **Proposed-source:** N/A — `create` is not in `MUTATES_SOURCE`.
+- **Slice-boundary:** The new memory's `visibility` must be `"common"` (schema-level via `z.literal("common")` in [`GroomingMemoryInputSchema`](packages/core/src/grooming-output.ts)).
+- **Secret:** [`memoryHasSecret`](packages/core/src/grooming-validate.ts) checks title, body, tags, and `applies_to` via `redactSecrets`.
+- **Empty:** Resulting title and body must be non-empty after trimming.
+- **Duplicate:** Resulting content must not fingerprint-match any active memory.
+- **Resurrection:** Resulting content must not match any tombstone.
+
+**(c) `decideApplication`** ([`decideApplication`](packages/core/src/curator-apply-policy.ts)):
+- `forceProposal === true` → `"propose"`
+- `targetRequiresApproval` → `"propose"` (though `create` never has a protected source, so this is always `false` per [`touchesProtected`](packages/core/src/grooming-validate.ts))
+- Otherwise: `confidence >= threshold` → `"apply"`, else `"propose"`
+
+---
+
+### 2. `update`
+
+**(a) Schema:**
+- **Grooming:** [`UpdateSchema`](packages/core/src/grooming-output.ts) — `{ type: "update", source_memory_id, patch: MemoryPatch, rationale, confidence }`
+- **Intake:** Two wire forms — [`AugmentJudgment`](packages/core/src/intake/judge.ts) (`{ action: "augment", target_id, addition, rationale, confidence }`) and [`SupersedeJudgment`](packages/core/src/intake/judge.ts) (`{ action: "supersede", target_id, title, body, rationale, confidence }`). Both map to `"update"` via [`INTAKE_OPERATION_OF`](packages/core/src/intake/apply.ts).
+
+**(b) Hard guards in `validateOperations`:**
+- **Referential:** `source_memory_id` must exist in the evidence bundle.
+- **Proposed-source:** Source must not be `"proposed"` status (it's in `MUTATES_SOURCE`).
+- **Slice-boundary:** [`patchTouchesBoundary`](packages/core/src/grooming-validate.ts) rejects if the patch sets `visibility`.
+- **Secret:** [`patchHasSecret`](packages/core/src/grooming-validate.ts) checks all non-undefined patch fields.
+- **Empty:** The **resulting** content (patch merged over existing memory via [`resultingContent`](packages/core/src/grooming-validate.ts)) must have non-empty title and body.
+- **Duplicate:** Resulting content must not fingerprint-match any active memory (excluding the source itself).
+- **Resurrection:** Resulting content must not match any tombstone.
+
+**(c) `decideApplication`:**
+- `forceProposal === true` → `"propose"`
+- `targetRequiresApproval` → `"propose"` (set by [`touchesProtected`](packages/core/src/grooming-validate.ts) when the source has `requires_approval: true`)
+- Otherwise: `confidence >= threshold` → `"apply"`, else `"propose"`
+
+---
+
+### 3. `merge`
+
+**(a) Schema:**
+- **Grooming:** [`MergeSchema`](packages/core/src/grooming-output.ts) — `{ type: "merge", source_memory_ids (≥2), replacement: MemoryInput, rationale, confidence }`
+- **Intake:** Not emitted by intake (cross-doc merge is "grooming's job" per the prompt).
+
+**(b) Hard guards in `validateOperations`:**
+- **Referential:** All `source_memory_ids` must exist in evidence.
+- **Proposed-source:** No source may be `"proposed"` (it's in `MUTATES_SOURCE`).
+- **Slice-boundary:** The `replacement` memory's `visibility` must be `"common"` (schema-level).
+- **Secret:** [`memoryHasSecret`](packages/core/src/grooming-validate.ts) on the replacement.
+- **Empty:** Replacement title and body must be non-empty after trimming.
+- **Duplicate:** Replacement must not fingerprint-match any active memory **other than its own sources** (merge archives sources atomically, so self-match is expected).
+- **Resurrection:** Replacement must not match any tombstone.
+
+**(c) `decideApplication`:**
+- `forceProposal === true` → `"propose"`
+- `targetRequiresApproval` → `"propose"` (true if **any** source is protected)
+- Otherwise: `confidence >= threshold` → `"apply"`, else `"propose"`
+
+---
+
+### 4. `split`
+
+**(a) Schema:**
+- **Grooming:** [`SplitSchema`](packages/core/src/grooming-output.ts) — `{ type: "split", source_memory_id, replacements: MemoryInput[] (≥2), rationale, confidence }`
+- **Intake:** [`SplitJudgment`](packages/core/src/intake/judge.ts) — `{ action: "split", target_id, replacements (≥2), rationale, confidence }`. Maps to `"split"`.
+
+**(b) Hard guards in `validateOperations`:**
+- **Referential:** `source_memory_id` must exist in evidence.
+- **Proposed-source:** Source must not be `"proposed"` (it's in `MUTATES_SOURCE`).
+- **Slice-boundary:** Each replacement's `visibility` must be `"common"` (schema-level).
+- **Secret:** [`memoryHasSecret`](packages/core/src/grooming-validate.ts) on every replacement.
+- **Empty:** Every replacement must have non-empty title and body.
+- **Duplicate:** No replacement may fingerprint-match any active memory other than the source.
+- **Resurrection:** No replacement may match any tombstone.
+
+**(c) `decideApplication`:**
+- `forceProposal === true` → `"propose"`
+- `targetRequiresApproval` → `"propose"`
+- **`operation === "split"` → ALWAYS `"propose"`** (hard-coded, before the confidence check)
+
+---
+
+### 5. `archive`
+
+**(a) Schema:**
+- **Grooming:** [`ArchiveSchema`](packages/core/src/grooming-output.ts) — `{ type: "archive", source_memory_ids (≥1), rationale, confidence }`
+- **Intake:** [`ArchiveJudgment`](packages/core/src/intake/judge.ts) — `{ action: "archive", target_id, rationale, confidence }`. Maps to `"archive"`.
+
+**(b) Hard guards in `validateOperations`:**
+- **Referential:** All `source_memory_ids` must exist in evidence.
+- **Proposed-source:** No source may be `"proposed"` (it's in `MUTATES_SOURCE`).
+- **Slice-boundary:** N/A — archive doesn't create new content.
+- **Secret:** N/A — archive doesn't create new content.
+- **Empty/Duplicate/Resurrection:** N/A — archive produces no resulting content.
+
+**(c) `decideApplication`:**
+- `forceProposal === true` → `"propose"`
+- `targetRequiresApproval` → `"propose"`
+- **`operation === "archive"` → ALWAYS `"propose"`** (hard-coded, before the confidence check)
+
+---
+
+### 6. `noop`
+
+**(a) Schema:**
+- **Grooming:** [`NoopSchema`](packages/core/src/grooming-output.ts) — `{ type: "noop", source_memory_ids, rationale, confidence }`
+- **Intake:** [`NoopJudgment`](packages/core/src/intake/judge.ts) — `{ action: "noop", rationale, confidence }`. Maps to `"noop"`.
+
+**(b) Hard guards in `validateOperations`:**
+- **Referential:** All `source_memory_ids` must exist in evidence.
+- All other guards: N/A — noop is not in `MUTATES_SOURCE`, creates no new content, and produces no resulting content.
+
+**(c) `decideApplication`:**
+- **`operation === "noop"` → ALWAYS `"skip"`** (first check in the function, before everything else — even `forceProposal` is ignored)
+
+---
+
+### Why Intake and Grooming Converge
+
+The convergence is architectural and intentional, rooted in three shared pillars:
+
+1. **One operation vocabulary** (`CuratorOperationType` in [`curator-apply-policy.ts`](packages/core/src/curator-apply-policy.ts)): Intake's six judgment actions (`create`, `augment`, `supersede`, `archive`, `split`, `noop`) map onto the same six curator operations. `augment` and `supersede` collapse into `update` via [`INTAKE_OPERATION_OF`](packages/core/src/intake/apply.ts).
+
+2. **One decision function** (`decideApplication` in [`curator-apply-policy.ts`](packages/core/src/curator-apply-policy.ts)): Both intake's [`applyIntakeJudgment`](packages/core/src/intake/apply.ts) and grooming's [`applyOperations`](packages/core/src/grooming-apply.ts) call the **same** `decideApplication` with the **same** `ApplyDecisionInput` shape. This means the apply/propose/skip policy — the D13 rule — is identical: `noop` always skips, `archive` and `split` always propose, protected targets always propose, and the remaining operations auto-apply at or above the shared `curator.apply.confidence_threshold` (default 0.8, read via [`readApplyConfidenceThreshold`](packages/core/src/curator-apply-policy.ts)).
+
+3. **One prompt core** ([`CORE`](packages/core/src/curator-prompt.ts)): Both modes share the same system-prompt core — role, six-operation vocabulary, curation principles, D13 apply framing, and the untrusted-data notice — with only the mode section (output contract + rules) differing. This is assembled by [`buildCuratorPrompt`](packages/core/src/curator-prompt.ts) which selects `INTAKE_MODE` or `GROOMING_MODE` but always prepends the same `CORE`.
+
+The convergence ensures that the **same safety guarantees** (no auto-apply of destructive operations, confidence-threshold gating, protected-memory routing) apply uniformly whether knowledge arrives via inbox submission or periodic corpus grooming. The old pre-rethink system had separate risk-level policies per mode; rethink D13 unified them into operation-type-based routing, and the single `decideApplication` enforces it.

@@ -1,0 +1,47 @@
+{
+  "qid": "mcp-1",
+  "subsystem": "mcp-server",
+  "difficulty": "medium",
+  "recall": 0.875,
+  "precision": 0.2333,
+  "requiredTotal": 8,
+  "citedRequiredCount": 7,
+  "citedDictCount": 30,
+  "citedRequired": [
+    "tools",
+    "submitToInbox",
+    "flagMemory",
+    "StoreHandoffInputSchema",
+    "ListHandoffsInputSchema",
+    "ClaimHandoffInputSchema",
+    "searchReferences"
+  ],
+  "missed": [
+    "storeRecall"
+  ],
+  "extraCited": [
+    "agentId",
+    "before",
+    "claim",
+    "complete",
+    "createMemory",
+    "enabled",
+    "hints",
+    "index",
+    "input",
+    "intake",
+    "legacy",
+    "LibrarianStore",
+    "limit",
+    "lines",
+    "parsed",
+    "query",
+    "reason",
+    "recall",
+    "references",
+    "remember",
+    "scoped",
+    "server",
+    "store"
+  ]
+}

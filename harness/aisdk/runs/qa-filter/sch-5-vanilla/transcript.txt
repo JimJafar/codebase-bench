@@ -1,0 +1,97 @@
+Based on my investigation of the codebase, here is the complete answer:
+
+## Enums (Single Source of Truth)
+
+Both enums live in **`packages/core/src/schemas/common.ts`**:
+
+### `MemoryStatus` (line 26)
+```typescript
+export enum MemoryStatus {
+  Active = "active",
+  Proposed = "proposed",
+  Archived = "archived",
+}
+```
+
+### `Confidence` (line 33)
+```typescript
+export enum Confidence {
+  Tentative = "tentative",
+  Working = "working",
+  Strong = "strong",
+}
+```
+
+The file header (lines 3–9) explicitly states: *"TS string enums are the single source of truth — their values are the wire-format strings that appear in vault frontmatter and on the MCP / HTTP surface."*
+
+---
+
+## Derived Zod Schemas
+
+### In `packages/core/src/schemas/common.ts`:
+- **`MemoryStatusSchema`** (line 31): `z.enum(MemoryStatus)`
+- **`ConfidenceSchema`** (line 38): `z.enum(Confidence)`
+
+### In `packages/core/src/schemas/memory.ts`:
+- **`MemoryInputSchema`** (lines 69–78): The user-facing input schema that uses both derived schemas:
+  ```typescript
+  confidence: ConfidenceSchema.optional(),
+  status: MemoryStatusSchema.optional(),
+  ```
+- **`MemorySchema`** (lines 33–52): The canonical memory document shape, also using both schemas (lines 38–39).
+
+---
+
+## The Normalisation Funnel
+
+The funnel is a two-stage pipeline that normalises free-form MCP input before persistence:
+
+### Stage 1: `normalizeMemoryInput` in `packages/core/src/constants.ts` (line 61)
+
+This is the primary normalisation function. It accepts a free-form `Record<string, unknown>` and returns a typed `NormalizedMemoryInput`. The key normalisation calls are:
+
+```typescript
+confidence: normalizeEnum(input.confidence, Object.values(Confidence), Confidence.Working),
+status: normalizeEnum(input.status, Object.values(MemoryStatus), MemoryStatus.Active),
+```
+
+### Stage 1a: `normalizeEnum` helper in `packages/core/src/constants.ts` (line 38)
+
+The generic enum normaliser that coerces any value through the allowed enum values:
+
+```typescript
+export function normalizeEnum<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  fallback: T,
+): T {
+  const normalized = normalizeString(value, fallback);
+  return (allowed as readonly string[]).includes(normalized) ? (normalized as T) : fallback;
+}
+```
+
+### Stage 2: `routeMemoryWrite` in `packages/core/src/store/memory-routing.ts` (line 26)
+
+After normalisation, the routing layer decides the final landing status based on trusted options (not agent input):
+
+```typescript
+export function routeMemoryWrite(
+  normalizedStatus: string,
+  options: Record<string, unknown> = {},
+): MemoryWriteVerdict {
+  const requiresApproval = options.requires_approval === true;
+  // ...
+  const status =
+    (options.status as MemoryStatus | undefined) ||
+    (requiresApproval ? MemoryStatus.Proposed : (normalizedStatus as MemoryStatus));
+  // ...
+}
+```
+
+---
+
+## Full Flow (MCP → Persistence)
+
+1. **MCP `remember` tool** (`packages/mcp-server/src/mcp/tools/remember.ts`, line 62): calls `store.createMemory(scoped, {})`
+2. **`createMemory`** in `packages/core/src/store/markdown/markdown-memory-store.ts` (line 125): calls `normalizeMemoryInput(input)` → `routeMemoryWrite(normalized.status, options)`
+3. **Persistence**: the final `Memory` object (with enum-typed `status` and `confidence`) is serialised to markdown frontmatter and committed to the vault (line 160)

@@ -1,0 +1,95 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about how a pipeline prevents \"deliberately-deleted content\" from being resurrected. This involves:\n1. Finding where tombstone keys are computed\n2. Finding where candidates are matched against tombstone keys\n3. Understanding the `curationContentFingerprint` contract\n4. Identifying where resurrection is a hard reject vs merely hinted\n\nLet me start by searching for relevant terms like \"tombstone\", \"curationContentFingerprint\", \"resurrect\", etc.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "tombstone"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "curationContentFingerprint"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "resurrect"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "I have a good overview. Let me now read the key files to understand the full picture:\n\n1. `packages/core/src/grooming-fingerprint.ts` - the core fingerprint computation and matching logic\n2. `packages/core/src/grooming-evidence.ts` - where tombstone keys are computed\n3. `packages/core/src/grooming-validate.ts` - where resurrection is hard-rejected\n4. `packages/core/src/grooming-prepass.ts` - where resurrection is hinted\n5. `packages/core/src/curator-prompt.ts` - where tombstones are surfaced to the LLM\n\nLet me read these files.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-fingerprint.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-evidence.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-validate.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "Now let me read the prepass file to understand the hinting mechanism:\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-prepass.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/curator-prompt.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "Now I have a comprehensive understanding of the tombstone/resurrection mechanism. Let me also check the grooming-worker.ts to see how tombstones are propagated:\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-worker.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "I now have a complete picture of the tombstone/resurrection mechanism. Here is the thorough answer:\n\n---\n\n## How the Pipeline Prevents Resurrection of Deliberately-Deleted Content\n\nThe pipeline uses a **two-layer defense**: a soft hint to the LLM (pre-pass) and a hard code-enforced gate (validation). Both layers rely on the same fingerprinting contract.\n\n---\n\n### 1. Where Tombstone Keys Are Computed\n\n**`toTombstone()` in `packages/core/src/grooming-evidence.ts` (lines 207–221)**\n\nWhen evidence is gathered, archived memories are converted to metadata-only `TombstoneItem` objects. The body is **never emitted** — only two keys are computed:\n\n```typescript\n// Line 218: primary resurrection key\ncontentFingerprint: curationContentFingerprint(rec.title, rec.body),\n\n// Line 219: secondary resurrection key\nnormalizedTitle: curationNormalizedTitle(rec.title),\n```\n\nThe `TombstoneItem` interface (lines 115–125) documents these as:\n- `contentFingerprint`: \"sha256 of the normalized, redacted title+body — the resurrection key (§9.1)\"\n- `normalizedTitle`: \"Normalized, redacted title — the secondary resurrection key (§10.3)\"\n\n---\n\n### 2. Where Candidates Are Matched Against Tombstone Keys\n\nThere are **two distinct matching sites**:\n\n#### A. Deterministic Pre-Pass (Hinting) — `packages/core/src/grooming-prepass.ts` (lines 87–104)\n\n```typescript\n// Line 89-93: Build TombstoneRef[] from the evidence bundle\nconst tombstoneRefs: TombstoneRef[] = tombstones.map((t) => ({\n  id: t.id,\n  content_fingerprint: t.contentFingerprint,\n  normalized_title: t.normalizedTitle,\n}));\n\n// Line 94-104: Check every active + proposed memory\nfor (const memory of [...active, ...proposed]) {\n  const hit = matchesTombstone({ title: memory.title, body: memory.body }, tombstoneRefs);\n  if (hit) {\n    findings.push({\n      kind: \"resurrection_risk\",\n      memoryIds: [memory.id],\n      tombstoneId: hit.id,\n      rationale: `Matches archived memory ${hit.id} — possible resurrection of deleted content.`,\n    });\n  }\n}\n```\n\nThis produces `PrepassFinding` objects with `kind: \"resurrection_risk\"` that are surfaced to the LLM in the prompt.\n\n#### B. Operation Validation (Hard Reject) — `packages/core/src/grooming-validate.ts` (lines 100–104, 140–152)\n\n```typescript\n// Lines 100-104: Build the gate's tombstone refs from the evidence bundle\ntombstoneRefs: context.memory.tombstones.map((t) => ({\n  id: t.id,\n  content_fingerprint: t.contentFingerprint,\n  normalized_title: t.normalizedTitle,\n})),\n\n// Lines 140-152: Check the RESULTING content of every operation\nconst resulting = resultingContent(op, gate);\n// ...\nif (resulting.some((c) => matchesTombstone(c, gate.tombstoneRefs))) {\n  return reject(\"would resurrect archived content\");\n}\n```\n\nThis checks the **resulting content** of every operation — including an `update`'s patched memory (see `resultingContent()` at lines 196–212).\n\n#### C. The Matching Function — `packages/core/src/grooming-fingerprint.ts` (lines 93–107)\n\n```typescript\nexport function matchesTombstone(\n  candidate: { title: string; body: string },\n  tombstones: Iterable<TombstoneRef>,\n): TombstoneRef | null {\n  const fingerprint = curationContentFingerprint(candidate.title, candidate.body);\n  const title = curationNormalizedTitle(candidate.title);\n  const fingerprintMeaningful = fingerprint !== EMPTY_CONTENT_FINGERPRINT;\n  for (const tombstone of tombstones) {\n    if (fingerprintMeaningful && tombstone.content_fingerprint === fingerprint) return tombstone;\n    if (title !== \"\" && tombstone.normalized_title === title) return tombstone;\n  }\n  return null;\n}\n```\n\nTwo match arms:\n1. **Content fingerprint match** (line 103): `tombstone.content_fingerprint === fingerprint`\n2. **Normalized title match** (line 104): `tombstone.normalized_title === title`\n\nBoth arms guard against empty-normalising content (lines 101, 104) so that a punctuation-only or title-less memory cannot super-match every tombstone.\n\n---\n\n### 3. Why the SAME `curationContentFingerprint` Contract Must Be Used at Both Ends\n\nThe contract is defined in `packages/core/src/grooming-fingerprint.ts` (lines 54–63):\n\n```typescript\n/**\n * The curation fingerprint CONTRACT: redact secrets, THEN fingerprint. Both\n * tombstone gathering (§9.1) and the candidate pre-pass (§10.3) must compute\n * keys through this pair, so a secret-bearing memory can't slip the resurrection\n * guard via a raw-vs-redacted fingerprint mismatch. `redactSecrets` is idempotent\n * (markers are not re-matched), so passing already-redacted text is a safe no-op.\n */\nexport function curationContentFingerprint(title: string, body: string): string {\n  return contentFingerprint(redactSecrets(title).redacted, redactSecrets(body).redacted);\n}\n```\n\n**The critical invariant**: If tombstone keys were computed from raw content but candidate keys were computed from redacted content (or vice versa), a memory containing secrets would produce **different fingerprints** at each end. The tombstone would be keyed on the raw secret value, but the candidate would be keyed on the redacted marker — the match would fail, and the resurrection guard would be bypassed.\n\nBy using `curationContentFingerprint` (which redacts first, then fingerprints) at **both** the tombstone-computation site (`toTombstone()` in `grooming-evidence.ts:218`) and the candidate-matching site (`matchesTombstone()` in `grooming-fingerprint.ts:97`), the keys are guaranteed to be in the same key space. The idempotency of `redactSecrets` (markers are not re-matched) means that evidence items already redacted during gathering will still produce the same fingerprint when passed through `curationContentFingerprint` again.\n\n---\n\n### 4. Hard Reject vs. Merely Hinted\n\n| Layer | File | Location | Behavior |\n|-------|------|----------|----------|\n| **Hint** | `grooming-prepass.ts` | Lines 87–104 | Flags `resurrection_risk` findings for existing active/proposed memories. These are surfaced to the LLM in the prompt via `prepass_findings` (see `curator-prompt.ts:206`). The LLM is instructed: *\"Do not recreate content listed under 'tombstones' — it was deliberately archived. 'prepass_findings' flags resurrection risks.\"* (`curator-prompt.ts:115`). The LLM **could** ignore this hint. |\n| **Hard Reject** | `grooming-validate.ts` | Lines 150–151 | After the LLM responds, every operation's resulting content is checked. If `matchesTombstone()` returns a hit, the operation is **rejected** with reason `\"would resurrect archived content\"`. This is a code-enforced guard that **cannot** be bypassed by the model. |\n\nThe pre-pass hint catches resurrection risks in **existing** memories (active/proposed that somehow already match a tombstone), warning the LLM to noop them. The validation hard reject catches resurrection attempts in **new** operations (create, merge, split, update) that the LLM proposes.\n\n---\n\n### 5. Tombstones Ride on Every Chunk\n\nIn `packages/core/src/grooming-worker.ts` (lines 200–233), when a slice is split into chunks for bounded LLM calls, tombstones are **copied to every chunk** (line 226):\n\n```typescript\ntombstones: bundle.tombstones,\n```\n\nThe comment (lines 203–204) explains: *\"Tombstones (metadata-only resurrection guards, no body) ride on EVERY chunk so the model can still noop on a resurrection regardless of which memories a chunk carries.\"*\n\nThis ensures the resurrection guard is effective even when the active/proposed memories are partitioned across multiple LLM calls.",
+    "reasoning": "Now I have a complete picture. Let me summarize the findings:\n\n## How the pipeline stops deliberately-deleted content from being resurrected\n\n### 1. Where tombstone keys are computed\n\n**`toTombstone()` in `packages/core/src/grooming-evidence.ts` (line 207-221)**:\n- When gathering memory evidence, archived memories are converted to `TombstoneItem` objects\n- The `contentFingerprint` is computed via `curationContentFingerprint(rec.title, rec.body)` (line 218)\n- The `normalizedTitle` is computed via `curationNormalizedTitle(rec.title)` (line 219)\n- The body is NEVER emitted — only the fingerprint and normalized title are stored\n\n### 2. Where candidates are matched against tombstone keys\n\nThere are TWO places:\n\n**A. Deterministic pre-pass (hinting) — `packages/core/src/grooming-prepass.ts` (lines 87-104)**:\n- `deterministicPrepass()` iterates over active and proposed memories\n- For each memory, it calls `matchesTombstone()` (line 95)\n- If a match is found, it creates a `resurrection_risk` finding (lines 97-103)\n- This is a **hint** — it flags the risk for the LLM prompt but doesn't block anything\n\n**B. Operation validation (hard reject) — `packages/core/src/grooming-validate.ts` (lines 140-152)**:\n- `validateOperations()` builds `gate.tombstoneRefs` from the evidence bundle (lines 100-104)\n- For each operation, it computes the `resultingContent()` (line 142)\n- It calls `matchesTombstone()` on the resulting content (line 150)\n- If a match is found, it returns `reject(\"would resurrect archived content\")` (line 151)\n\n\n- This is a **hard reject** — the operation is blocked\n\n### 3. The matching function\n\n**`matchesTombstone()` in `packages/core/src/grooming-fingerprint.ts` (lines 93-107)**:\n- Computes the candidate's fingerprint via `curationContentFingerprint()` (line 97)\n- Computes the candidate's normalized title via `curationNormalizedTitle()` (line 98)\n- Guards against empty-normalising content (line 101)\n- Iterates tombstones and checks:\n  - `tombstone.content_fingerprint === fingerprint` (line 103)\n  - `tombstone.normalized_title === title` (line 104)\n\n### 4. Why the SAME `curationContentFingerprint` contract must be used at both ends\n\nThe contract is defined in `packages/core/src/grooming-fingerprint.ts` (lines 54-63):\n- `curationContentFingerprint` redacts secrets first, then fingerprints\n- `redactSecrets` is idempotent (markers are not re-matched)\n- If tombstone keys were computed with raw content and candidate keys with redacted content (or vice versa), a secret-bearing memory would have different fingerprints at each end and could escape the resurrection guard\n- The comment at line 56-58 explicitly states: \"Both tombstone gathering (§9.1) and the candidate pre-pass (§10.3) must compute keys through this pair, so a secret-bearing memory can't slip the resurrection guard via a raw-vs-redacted fingerprint mismatch.\"\n\n### 5. Hard reject vs merely hinted\n\n**Hard reject** occurs in `packages/core/src/grooming-validate.ts` at line 150-151:\n- `matchesTombstone()` is called on the resulting content of every operation\n- If it matches, the operation is rejected with reason `\"would resurrect archived content\"`\n- This is a code-enforced guard that cannot be bypassed by the LLM\n\n**Merely hinted** occurs in `packages/core/src/grooming-prepass.ts` at lines 87-104:\n- `matchesTombstone()` is called on existing active/proposed memories\n- If it matches, a `resurrection_risk` finding is created\n- This finding is surfaced to the LLM in the prompt via `prepass_findings` (line 206 of `curator-prompt.ts`)\n- The LLM is instructed: \"Do not recreate content listed under 'tombstones' — it was deliberately archived. 'prepass_findings' flags resurrection risks.\" (line 115 of `curator-prompt.ts`)\n- But the LLM could theoretically ignore this hint — the hard reject in validation is what actually blocks it\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

@@ -1,0 +1,5 @@
+{"t":1782664520959,"tool":"serena_search_for_pattern","args":{"substring_pattern":"validateOne","restrict_search_to_code_files":true}}
+{"t":1782664522487,"tool":"read_file","path":"packages/core/src/grooming-validate.ts"}
+{"t":1782664540829,"tool":"serena_find_symbol","args":{"name_path_pattern":"redactSecrets"}}
+{"t":1782664540831,"tool":"serena_find_symbol","args":{"name_path_pattern":"curationContentFingerprint"}}
+{"t":1782664540832,"tool":"serena_find_symbol","args":{"name_path_pattern":"matchesTombstone"}}

@@ -1,0 +1,14 @@
+{"t":1782662624170,"tool":"list_dir","path":"."}
+{"t":1782662624176,"tool":"grep","pattern":"groom"}
+{"t":1782662634927,"tool":"grep","pattern":"redactSecrets|secret.*redact|redact.*secret"}
+{"t":1782662634929,"tool":"grep","pattern":"secret.*reject|reject.*secret"}
+{"t":1782662644055,"tool":"read_file","path":"packages/core/src/grooming-redaction.ts"}
+{"t":1782662644056,"tool":"read_file","path":"packages/core/src/grooming-validate.ts"}
+{"t":1782662644056,"tool":"read_file","path":"packages/core/src/grooming-evidence.ts"}
+{"t":1782662657354,"tool":"read_file","path":"packages/core/src/grooming-worker.ts"}
+{"t":1782662657354,"tool":"read_file","path":"packages/core/src/grooming-apply.ts"}
+{"t":1782662672012,"tool":"read_file","path":"packages/core/src/curator-prompt.ts"}
+{"t":1782662672017,"tool":"grep","pattern":"recordCurationOperation"}
+{"t":1782662680087,"tool":"read_file","path":"packages/core/src/store/sidecar/curation-store.ts"}
+{"t":1782662686989,"tool":"read_file","path":"packages/core/src/grooming-chat.ts"}
+{"t":1782662696458,"tool":"read_file","path":"packages/core/src/grooming-fingerprint.ts"}

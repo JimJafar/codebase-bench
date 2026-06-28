@@ -1,0 +1,184 @@
+{
+  "symbol": "searchReferences",
+  "definition": "packages/core/src/store/corpus-index.ts:161",
+  "count": 21,
+  "byKind": {
+    "re-export": 1,
+    "definition": 1,
+    "import": 4,
+    "usage": 15
+  },
+  "byPackage": {
+    "packages/core": 21
+  },
+  "references": [
+    {
+      "file": "packages/core/src/index.ts",
+      "line": 463,
+      "col": 3,
+      "kind": "re-export",
+      "text": "searchReferences",
+      "lineText": "searchReferences,"
+    },
+    {
+      "file": "packages/core/src/store/corpus-index.ts",
+      "line": 161,
+      "col": 23,
+      "kind": "definition",
+      "text": "searchReferences",
+      "lineText": "export async function searchReferences("
+    },
+    {
+      "file": "packages/core/src/store/librarian-store.ts",
+      "line": 20,
+      "col": 3,
+      "kind": "import",
+      "text": "searchReferences",
+      "lineText": "searchReferences as searchVaultReferences,"
+    },
+    {
+      "file": "packages/core/src/store/librarian-store.ts",
+      "line": 20,
+      "col": 23,
+      "kind": "import",
+      "text": "searchVaultReferences",
+      "lineText": "searchReferences as searchVaultReferences,"
+    },
+    {
+      "file": "packages/core/src/store/librarian-store.ts",
+      "line": 345,
+      "col": 7,
+      "kind": "usage",
+      "text": "searchVaultReferences",
+      "lineText": "searchVaultReferences(vault, embedder, query, {"
+    },
+    {
+      "file": "packages/core/tests/store/corpus-index.test.ts",
+      "line": 15,
+      "col": 3,
+      "kind": "import",
+      "text": "searchReferences",
+      "lineText": "searchReferences,"
+    },
+    {
+      "file": "packages/core/tests/store/corpus-index.test.ts",
+      "line": 95,
+      "col": 24,
+      "kind": "usage",
+      "text": "searchReferences",
+      "lineText": "const refs = await searchReferences(vault, createHashEmbedder(), \"piano regulation voicing\");"
+    },
+    {
+      "file": "packages/core/tests/store/corpus-index.test.ts",
+      "line": 148,
+      "col": 18,
+      "kind": "usage",
+      "text": "searchReferences",
+      "lineText": "expect(await searchReferences(vault, createHashEmbedder(), \"anything\")).toEqual([]);"
+    },
+    {
+      "file": "packages/core/tests/store/reference-search.test.ts",
+      "line": 18,
+      "col": 3,
+      "kind": "import",
+      "text": "searchReferences",
+      "lineText": "searchReferences,"
+    },
+    {
+      "file": "packages/core/tests/store/reference-search.test.ts",
+      "line": 66,
+      "col": 24,
+      "kind": "usage",
+      "text": "searchReferences",
+      "lineText": "const hits = await searchReferences("
+    },
+    {
+      "file": "packages/core/tests/store/reference-search.test.ts",
+      "line": 98,
+      "col": 24,
+      "kind": "usage",
+      "text": "searchReferences",
+      "lineText": "const hits = await searchReferences("
+    },
+    {
+      "file": "packages/core/tests/store/reference-search.test.ts",
+      "line": 109,
+      "col": 24,
+      "kind": "usage",
+      "text": "searchReferences",
+      "lineText": "const hits = await searchReferences("
+    },
+    {
+      "file": "packages/core/tests/store/reference-search.test.ts",
+      "line": 132,
+      "col": 24,
+      "kind": "usage",
+      "text": "searchReferences",
+      "lineText": "const hits = await searchReferences("
+    },
+    {
+      "file": "packages/core/tests/store/reference-search.test.ts",
+      "line": 152,
+      "col": 11,
+      "kind": "usage",
+      "text": "searchReferences",
+      "lineText": "await searchReferences(vault, boot1.embedder, \"alpha particles\", { cache: cache1 });"
+    },
+    {
+      "file": "packages/core/tests/store/reference-search.test.ts",
+      "line": 158,
+      "col": 24,
+      "kind": "usage",
+      "text": "searchReferences",
+      "lineText": "const hits = await searchReferences(vault, boot2.embedder, \"alpha particles\", {"
+    },
+    {
+      "file": "packages/core/tests/store/reference-search.test.ts",
+      "line": 173,
+      "col": 11,
+      "kind": "usage",
+      "text": "searchReferences",
+      "lineText": "await searchReferences(vault, boot1.embedder, \"content\", { cache: cache1 });"
+    },
+    {
+      "file": "packages/core/tests/store/reference-search.test.ts",
+      "line": 179,
+      "col": 11,
+      "kind": "usage",
+      "text": "searchReferences",
+      "lineText": "await searchReferences(vault, boot2.embedder, \"content\", { cache: cache2 });"
+    },
+    {
+      "file": "packages/core/tests/store/reference-search.test.ts",
+      "line": 189,
+      "col": 11,
+      "kind": "usage",
+      "text": "searchReferences",
+      "lineText": "await searchReferences(vault, embedder, \"stays\", { cache });"
+    },
+    {
+      "file": "packages/core/tests/store/reference-search.test.ts",
+      "line": 192,
+      "col": 11,
+      "kind": "usage",
+      "text": "searchReferences",
+      "lineText": "await searchReferences(vault, embedder, \"stays\", { cache });"
+    },
+    {
+      "file": "packages/core/tests/store/reference-search.test.ts",
+      "line": 205,
+      "col": 24,
+      "kind": "usage",
+      "text": "searchReferences",
+      "lineText": "const hits = await searchReferences(createVault({ dataDir }), embedder, \"searchable words\");"
+    },
+    {
+      "file": "packages/core/tests/store/reference-search.test.ts",
+      "line": 213,
+      "col": 18,
+      "kind": "usage",
+      "text": "searchReferences",
+      "lineText": "expect(await searchReferences(createVault({ dataDir }), embedder, \"anything\")).toEqual([]);"
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+{"t":1782664477954,"tool":"grep","pattern":"validateOne"}
+{"t":1782664479167,"tool":"read_file","path":"packages/core/src/grooming-validate.ts"}

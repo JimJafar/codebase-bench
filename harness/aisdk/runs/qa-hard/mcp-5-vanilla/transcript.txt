@@ -1,0 +1,131 @@
+Now I have the full picture. Let me provide a complete answer grounded in the actual code.
+
+---
+
+## Two HTTP Listeners: Paths and Role Resolution
+
+### 1. Public Surface (`"public"`)
+
+**File:** `packages/mcp-server/src/http/routes.ts`
+
+**Paths served** (lines 88–176):
+- `GET /healthz` — health check endpoint (line 88)
+- `GET /primer.md` — unauthenticated primer document (line 127)
+- `POST /mcp` — MCP JSON-RPC endpoint (line 142)
+- `POST /transcript` — harness-driven automatic capture (line 164)
+
+**Role resolution:** `authenticateMcp(req, auth, "public")` is called at lines 145 and 168.
+
+### 2. Internal Surface (`"internal"`)
+
+**File:** `packages/mcp-server/src/http/routes.ts`
+
+**Paths served** (lines 76–83):
+- `/trpc/*` — the admin tRPC API (line 77)
+
+**Role resolution:** The tRPC context factory calls `authenticateMcp(req, deps.auth, "internal")` at `packages/mcp-server/src/trpc/context.ts` line 51.
+
+---
+
+## What Role `authenticateMcp` Resolves Per Surface
+
+**File:** `packages/mcp-server/src/http/auth.ts`, function `authenticateMcp` (lines 64–82):
+
+```typescript
+export function authenticateMcp(
+  req: IncomingMessage,
+  config: AuthConfig,
+  surface: AuthSurface = "public",
+): AuthResult | null {
+  // The internal listener is trusted by virtue of not being on the network.
+  if (surface === "internal") return { role: "admin" };   // ← line 70
+
+  // Public /mcp: agent-role only.
+  const agent = resolveAgent(req, config);
+  if (agent) return agent;  // ← always { role: "agent" }
+
+  // localhost / ALLOW_NO_AUTH bypass: grant AGENT (never admin)
+  if (config.allowNoAuth) return { role: "agent" };       // ← line 79
+
+  return null;  // ← 401
+}
+```
+
+| Surface | Resolved Role |
+|---------|--------------|
+| `"internal"` | Always `"admin"` (line 70) — the socket itself is the boundary |
+| `"public"` | Always `"agent"` or `null` — **never** `"admin"` |
+
+---
+
+## Why `/mcp` Can Never Resolve to Admin
+
+Three layers of defense ensure this:
+
+1. **Surface parameter:** In `routes.ts` line 145, `/mcp` explicitly passes `"public"`:
+   ```typescript
+   const result = authenticateMcp(req, auth, "public");
+   ```
+
+2. **No admin branch in `authenticateMcp` for `"public"`:** The function at `auth.ts` lines 64–82 has exactly three return paths for the public surface:
+   - `resolveAgent()` → always returns `{ role: "agent" }` (see `resolveAgent` at lines 85–102, which never produces admin)
+   - `config.allowNoAuth` bypass → returns `{ role: "agent" }` (line 79)
+   - `null` → 401 Unauthorized
+
+   There is **no code path** that returns `{ role: "admin" }` when `surface === "public"`.
+
+3. **tRPC is not mounted on the public listener:** In `routes.ts` lines 61–68, the tRPC handler is only created when `surface === "internal"`. On the public surface, `/trpc/*` falls through to the 404 floor (line 178).
+
+The design rationale (ADR 0008 P3, documented in the comments at `auth.ts` lines 49–62): *"The admin token is no longer a network gate: the surface is."* The socket isolation is the boundary, not a bearer token.
+
+---
+
+## Where the `adminOnly` Gate Is Actually Enforced
+
+**File:** `packages/mcp-server/src/mcp/dispatch.ts`
+
+The gate is enforced in **two places** within the MCP dispatch layer:
+
+### 1. Tool call authorization (line 87)
+
+```typescript
+function callTool(
+  store: LibrarianStore,
+  name: string,
+  args: Record<string, unknown>,
+  context: ToolContext,
+): ReturnType<ToolDefinition["handler"]> {
+  const tool = toolsByName.get(name);
+  if (!tool) throw new Error(`Unknown tool: ${name}`);
+  if (tool.adminOnly && context.role !== "admin") {   // ← line 87
+    throw new Error(`Tool ${name} requires admin authorization.`);
+  }
+  // ...
+}
+```
+
+### 2. Tool listing visibility (line 125)
+
+```typescript
+function toolsForRole(role: ToolContext["role"]): ToolDefinition[] {
+  if (role === "admin") return tools;
+  return tools.filter((tool) => !tool.adminOnly);      // ← line 125
+}
+```
+
+### Why this is effectively a no-op today
+
+The seven tools registered in `packages/mcp-server/src/mcp/tools/index.ts` are:
+- `recall`, `remember`, `flag_memory`, `store_handoff`, `list_handoffs`, `claim_handoff`, `search_references`
+
+**None of them set `adminOnly: true`.** This is verified by the test at `packages/mcp-server/tests/mcp/tool-registry.test.ts` lines 76–79:
+
+```typescript
+it("exposes no internal/admin-only tools — all 7 verbs are agent-callable", () => {
+  for (const tool of toolsByName.values()) {
+    expect(tool.adminOnly, `${tool.name} must not be adminOnly`).not.toBe(true);
+  }
+});
+```
+
+The `adminOnly` gate exists as infrastructure for future admin-only tools, but with the current tool set it is never triggered. The real admin/agent separation happens at the **listener/surface level** — admin actions go through tRPC on the internal listener, while agents use MCP on the public listener.

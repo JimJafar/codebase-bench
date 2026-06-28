@@ -1,0 +1,14 @@
+{"t":1782665173986,"tool":"grep","pattern":"redact"}
+{"t":1782665173987,"tool":"grep","pattern":"groom"}
+{"t":1782665173987,"tool":"grep","pattern":"secret"}
+{"t":1782665204029,"tool":"read_file","path":"packages/core/src/grooming-redaction.ts"}
+{"t":1782665204029,"tool":"read_file","path":"packages/core/src/grooming-evidence.ts"}
+{"t":1782665204029,"tool":"read_file","path":"packages/core/src/grooming-validate.ts"}
+{"t":1782665219362,"tool":"read_file","path":"packages/core/src/grooming-apply.ts"}
+{"t":1782665219362,"tool":"read_file","path":"packages/core/src/curator-prompt.ts"}
+{"t":1782665219363,"tool":"read_file","path":"packages/core/src/grooming-worker.ts"}
+{"t":1782665240946,"tool":"read_file","path":"packages/core/src/intake/decision-log.ts"}
+{"t":1782665241263,"tool":"serena_find_symbol","args":{"name_path_pattern":"recordCurationOperation"}}
+{"t":1782665246376,"tool":"read_file","path":"packages/core/src/store/sidecar/curation-store.ts"}
+{"t":1782665253711,"tool":"read_file","path":"packages/core/src/grooming-output.ts"}
+{"t":1782665259655,"tool":"read_file","path":"packages/core/src/grooming-fingerprint.ts"}

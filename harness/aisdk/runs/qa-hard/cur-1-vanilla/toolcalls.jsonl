@@ -1,0 +1,17 @@
+{"t":1782663961467,"tool":"grep","pattern":"intake"}
+{"t":1782663961468,"tool":"grep","pattern":"grooming"}
+{"t":1782663961468,"tool":"grep","pattern":"curator"}
+{"t":1782663991912,"tool":"list_dir","path":"packages/core/src"}
+{"t":1782663991917,"tool":"grep","pattern":"decideApplication"}
+{"t":1782663991918,"tool":"grep","pattern":"validateOperations"}
+{"t":1782663996930,"tool":"read_file","path":"packages/core/src/curator-apply-policy.ts"}
+{"t":1782663996930,"tool":"read_file","path":"packages/core/src/grooming-validate.ts"}
+{"t":1782664005530,"tool":"read_file","path":"packages/core/src/intake/apply.ts"}
+{"t":1782664005531,"tool":"read_file","path":"packages/core/src/grooming-output.ts"}
+{"t":1782664016003,"tool":"read_file","path":"packages/core/src/grooming-apply.ts"}
+{"t":1782664016003,"tool":"read_file","path":"packages/core/src/intake/judge.ts"}
+{"t":1782664028585,"tool":"read_file","path":"packages/core/src/curator-prompt.ts"}
+{"t":1782664028585,"tool":"read_file","path":"packages/core/src/grooming-worker.ts"}
+{"t":1782664043319,"tool":"read_file","path":"packages/core/src/intake-tick.ts"}
+{"t":1782664043319,"tool":"read_file","path":"packages/core/src/intake/navigate.ts"}
+{"t":1782664049593,"tool":"read_file","path":"packages/core/src/grooming-trigger.ts"}

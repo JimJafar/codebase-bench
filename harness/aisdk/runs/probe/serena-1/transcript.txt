@@ -1,0 +1,19 @@
+All code references have been successfully updated to `redactSecrets2`. The remaining occurrences of `redactSecrets` (without the 2) are only in comments/documentation, which is expected and doesn't need to be changed.
+
+Here's a summary of the changes made:
+
+1. **Definition** (`packages/core/src/grooming-redaction.ts`): Renamed `export function redactSecrets` to `export function redactSecrets2`
+
+2. **Re-export** (`packages/core/src/index.ts`): Updated to export `redactSecrets2`
+
+3. **Updated imports and usages in 11 files**:
+   - `packages/core/src/grooming-fingerprint.ts` (import + 2 usages)
+   - `packages/core/src/grooming-evidence.ts` (import + 1 usage)
+   - `packages/core/src/curator-prompt.ts` (import + 1 usage)
+   - `packages/core/src/intake/apply.ts` (import + 2 usages)
+   - `packages/core/src/intake/decision-log.ts` (import + 1 usage)
+   - `packages/core/src/grooming-validate.ts` (import + 1 usage)
+   - `packages/core/src/grooming-apply.ts` (import + 3 usages)
+   - `packages/core/src/grooming-chat.ts` (import + 1 usage)
+   - `packages/core/src/grooming-worker.ts` (import + 1 usage)
+   - `packages/core/src/transcript-sweep.ts` (import + 1 usage)

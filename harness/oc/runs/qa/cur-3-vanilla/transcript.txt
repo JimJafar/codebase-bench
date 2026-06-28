@@ -1,0 +1,13 @@
+All seven hard guards live in `validateOne` in `packages/core/src/grooming-validate.ts:111-155`. Here they are in execution order:
+
+| # | Guard | Reject reason | Helper(s) |
+|---|-------|---------------|-----------|
+| 1 | **Referential** (line 115) | `"references a memory not in the evidence"` | `referencedMemoryIds` (`grooming-validate.ts:161`) |
+| 2 | **Proposed-source** (line 121) | `"operates on a proposed memory"` | `referencedMemoryIds` (`grooming-validate.ts:161`), `MUTATES_SOURCE` set (`grooming-validate.ts:70`) |
+| 3 | **Slice-boundary** (line 130) | `"would change a slice-boundary field (visibility)"` | `patchTouchesBoundary` (`grooming-validate.ts:217`) |
+| 4 | **Secret** (line 135) | `"contains secret-looking material"` | `newMemoriesOf` (`grooming-validate.ts:176`), `memoryHasSecret` (`grooming-validate.ts:221`), `patchHasSecret` (`grooming-validate.ts:225`), `textHasSecret` (`grooming-validate.ts:234`), `redactSecrets` (imported from `grooming-redaction.js`) |
+| 5 | **Empty** (line 143) | `"would create an empty memory"` | `resultingContent` (`grooming-validate.ts:196`) |
+| 6 | **Duplicate** (line 147) | `"would duplicate an active memory"` | `resultingContent` (`grooming-validate.ts:196`), `duplicatesActive` (`grooming-validate.ts:241`), `curationContentFingerprint` (imported from `grooming-fingerprint.js`) |
+| 7 | **Resurrection** (line 150) | `"would resurrect archived content"` | `resultingContent` (`grooming-validate.ts:196`), `matchesTombstone` (imported from `grooming-fingerprint.js`) |
+
+**Guards that run over an op's *resulting* content** (not its raw input): **Empty** (5), **Duplicate** (6), and **Resurrection** (7). All three delegate to `resultingContent` (`grooming-validate.ts:196`), which computes the post-op memory content — for an `update` op, that means the patch merged over the existing memory (`op.patch.title ?? existing.title`, line 207). This is explicitly noted in the file header at line 11: *"empty/duplicate/resurrection: applied to the RESULTING content of every op (including an update's patched memory), not just brand-new memories."*

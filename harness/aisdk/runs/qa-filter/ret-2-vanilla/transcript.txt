@@ -1,0 +1,41 @@
+Based on my investigation of the codebase, here is the complete breakdown of the fused ranking in `buildHybridIndex`'s search:
+
+## Three Distinct Score Signals
+
+| Signal | Computing Function | File |
+|--------|-------------------|------|
+| **Keyword (BM25)** | `search` method returned by `buildKeywordIndex` | `packages/core/src/store/index/keyword-index.ts` |
+| **Vector (cosine similarity)** | `search` method returned by `buildVectorIndex`, which internally calls `cosineSimilarity` | `packages/core/src/store/index/vector-index.ts` |
+| **Exact-phrase (contiguous token match)** | `countContiguous` | `packages/core/src/store/index/hybrid-index.ts` |
+
+### Signal Details
+
+1. **Keyword signal** (`buildKeywordIndex` → `search` in `keyword-index.ts`): Scores documents using **Okapi BM25** — IDF-weighted, saturating term-frequency with length normalization (parameters `K1 = 1.2`, `B = 0.75`).
+
+2. **Vector signal** (`buildVectorIndex` → `search` in `vector-index.ts`): Computes **cosine similarity** between the query embedding and each document embedding via `cosineSimilarity`. Only hits with positive cosine scores are retained (line 112: `.filter((hit) => hit.score > 0)`).
+
+3. **Exact-phrase signal** (`countContiguous` in `hybrid-index.ts`): Counts how many times the query's tokens appear as a **contiguous run** in each document's token sequence. Only active for multi-token queries (line 119: `if (queryTokens.length >= 2)`).
+
+## Fusion Function
+
+The three ranked hit lists are combined by the **`contribute`** function — a local helper inside the `search` method of the returned `HybridIndex` object (lines 131–135 in `hybrid-index.ts`):
+
+```typescript
+const contribute = (hits: { id: string }[]): void => {
+  hits.forEach((hit, rank) => {
+    fused.set(hit.id, (fused.get(hit.id) ?? 0) + 1 / (rrfK + rank + 1));
+  });
+};
+```
+
+It is called sequentially for each signal:
+```typescript
+contribute(keywordHits);
+contribute(vectorHits);
+contribute(phraseHits);
+```
+
+## Fusion Method and Default Constant
+
+- **Method**: **Reciprocal Rank Fusion (RRF)** — a document's fused score is the sum of `1 / (k + rank)` across all ranked lists it appears in (documented in lines 2–4 and 127–129).
+- **Default constant**: `rrfK` defaults to **`60`** (line 89: `const rrfK = options.rrfK ?? 60;`).

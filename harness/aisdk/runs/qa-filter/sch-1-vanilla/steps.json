@@ -1,0 +1,119 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about a curator operation discriminated union in a TypeScript monorepo. I need to find:\n1. Every variant of the curator operation discriminated union\n2. The schema that unions them\n3. The function that structurally validates the parsed envelope\n4. The separate function that runs context-dependent validation on the surviving operations\n\nLet me start by searching for \"curator\" and \"operation\" related code in the codebase.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "curator.*operation|CuratorOperation"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "discriminated.*union|discriminator"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "I found some relevant files. Let me look at the curator-apply-policy.ts file which seems to define the CuratorOperationType and related schemas.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/curator-apply-policy.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "This file defines `CuratorOperationType` but I need to find the discriminated union schema. Let me search for the schema that unions these operations and the validation functions.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "CuratorOperation|curatorOperation|curator.*schema|z\\.discriminatedUnion"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "I see `GroomingOperationSchema` in `packages/core/src/grooming-output.ts` which uses `z.discriminatedUnion(\"type\", ...)`. Let me look at that file to understand the schema and the validation functions.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-output.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "",
+    "reasoning": "I found the schema `GroomingOperationSchema` and the structural validation function `parseGroomingOutput`. Now I need to find the context-dependent validation function. The comment mentions \"Context-dependent checks — id membership, slice-boundary, secrets, empty/duplicate — are a separate pass (they need the evidence bundle).\"\n\nLet me search for this context-dependent validation function.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "context.*dependent|validateOperation|validateGrooming|validateCurator"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "id membership|slice-boundary|secrets|empty.*duplicate"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 5,
+    "text": "",
+    "reasoning": "I found `validateOperations` in `packages/core/src/grooming-validate.ts`. Let me read that file to understand the context-dependent validation function.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-validate.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 6,
+    "text": "Now I have all the pieces. Let me verify the exports to confirm the complete picture:\n\n",
+    "reasoning": "Now I have all the information I need. Let me summarize:\n\n1. **Variants of the curator operation discriminated union**: The 6 variants are:\n   - `noop` (defined by `NoopSchema`)\n   - `archive` (defined by `ArchiveSchema`)\n   - `update` (defined by `UpdateSchema`)\n   - `merge` (defined by `MergeSchema`)\n   - `split` (defined by `SplitSchema`)\n   - `create` (defined by `CreateSchema`)\n\n2. **Schema that unions them**: `GroomingOperationSchema` in `packages/core/src/grooming-output.ts` (line 92)\n\n3. **Function that structurally validates the parsed envelope**: `parseGroomingOutput` in `packages/core/src/grooming-output.ts` (line 119)\n\n4. **Function that runs context-dependent validation**: `validateOperations` in `packages/core/src/grooming-validate.ts` (line 77)\n\nLet me verify the type `CuratorOperationType` is also exported and confirm the relationship.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/index.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 7,
+    "text": "Here is the complete answer:\n\n## Curator Operation Discriminated Union\n\n### 1. The Six Variants\n\nThe LLM may emit six operation variants, each defined as a strict Zod object schema in `packages/core/src/grooming-output.ts`:\n\n| Variant | Schema | Discriminator Value | Key Fields |\n|---------|--------|---------------------|------------|\n| **noop** | `NoopSchema` (line 52) | `\"noop\"` | `source_memory_ids`, `rationale`, `confidence` |\n| **archive** | `ArchiveSchema` (line 58) | `\"archive\"` | `source_memory_ids` (min 1), `rationale`, `confidence` |\n| **update** | `UpdateSchema` (line 64) | `\"update\"` | `source_memory_id`, `patch` (GroomingMemoryPatchSchema), `rationale`, `confidence` |\n| **merge** | `MergeSchema` (line 71) | `\"merge\"` | `source_memory_ids` (min 2), `replacement` (GroomingMemoryInputSchema), `rationale`, `confidence` |\n| **split** | `SplitSchema` (line 78) | `\"split\"` | `source_memory_id`, `replacements` (min 2 GroomingMemoryInputSchema), `rationale`, `confidence` |\n| **create** | `CreateSchema` (line 85) | `\"create\"` | `memory` (GroomingMemoryInputSchema), `rationale`, `confidence` |\n\nThe TypeScript type alias `CuratorOperationType` in `packages/core/src/curator-apply-policy.ts` (line 22) mirrors these six literals:\n```ts\nexport type CuratorOperationType = \"create\" | \"update\" | \"merge\" | \"split\" | \"archive\" | \"noop\";\n```\n\n### 2. The Union Schema\n\n**`GroomingOperationSchema`** in `packages/core/src/grooming-output.ts` (line 92):\n```ts\nexport const GroomingOperationSchema = z.discriminatedUnion(\"type\", [\n  NoopSchema,\n  ArchiveSchema,\n  UpdateSchema,\n  MergeSchema,\n  SplitSchema,\n  CreateSchema,\n]);\n```\nThis is a Zod discriminated union keyed on the `\"type\"` field.\n\n### 3. Structural Validation Function\n\n**`parseGroomingOutput`** in `packages/core/src/grooming-output.ts` (line 119):\n```ts\nexport function parseGroomingOutput(raw: string): ParsedGroomingOutput\n```\nThis function:\n- Strips markdown code fences from the raw LLM response\n- Parses the JSON envelope expecting an `{ operations: [...] }` shape\n- Runs `GroomingOperationSchema.safeParse()` on each element individually\n- Returns a `ParsedGroomingOutput` with `operations` (valid ones) and `rejected` (invalid ones with index + reason)\n- Per-operation validation ensures one bad operation never discards the entire batch\n\n### 4. Context-Dependent Validation Function\n\n**`validateOperations`** in `packages/core/src/grooming-validate.ts` (line 77):\n```ts\nexport function validateOperations(\n  operations: GroomingOperation[],\n  context: ValidationContext,\n): ValidatedOperation[]\n```\nThis function runs five hard guards on already-schema-valid operations, requiring the evidence bundle (`ValidationContext`):\n\n1. **Referential guard** — every referenced memory/session ID must exist in the evidence bundle\n2. **Proposed-source guard** — mutating ops (`archive`/`update`/`merge`/`split`) cannot operate on proposed memories\n3. **Slice-boundary guard** — ops cannot change `visibility` (the only remaining slice-boundary field)\n4. **Secret guard** — rejects any operation carrying secret-looking content (via `redactSecrets`)\n5. **Empty/duplicate/resurrection guards** — applied to the resulting content of every operation (including patched updates), checking for empty memories, duplicates of active memories, and matches against tombstone fingerprints\n\nEach operation receives an `OperationOutcome` of either `{ decision: \"accept\"; targetRequiresApproval: boolean }` or `{ decision: \"reject\"; reason: string }`.",
+    "reasoning": "I now have all the information needed to provide a complete answer. Let me summarize:\n\n1. **Variants of the curator operation discriminated union** (6 variants):\n   - `noop` — defined by `NoopSchema`\n   - `archive` — defined by `ArchiveSchema`\n   - `update` — defined by `UpdateSchema`\n   - `merge` — defined by `MergeSchema`\n   - `split` — defined by `SplitSchema`\n   - `create` — defined by `CreateSchema`\n\n2. **Schema that unions them**: `GroomingOperationSchema` in `packages/core/src/grooming-output.ts` (line 92)\n\n3. **Function that structurally validates the parsed envelope**: `parseGroomingOutput` in `packages/core/src/grooming-output.ts` (line 119)\n\n4. **Function that runs context-dependent validation**: `validateOperations` in `packages/core/src/grooming-validate.ts` (line 77)\n\nThe type `CuratorOperationType` in `packages/core/src/curator-apply-policy.ts` (line 22) defines the same 6 operation types as a TypeScript union type.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

@@ -1,0 +1,90 @@
+Here are the two schemas and the parse function:
+
+## The Two Schemas
+
+### 1. Canonical persisted shape: `MemorySchema`
+Defined in **`packages/core/src/schemas/memory.ts`** (line 33):
+```typescript
+export const MemorySchema = z.object({
+  id: IdSchema,
+  title: z.string(),
+  body: z.string(),
+  agent_id: z.string().nullable(),
+  status: MemoryStatusSchema,
+  confidence: ConfidenceSchema,
+  tags: z.array(z.string()),
+  applies_to: z.array(z.string()),
+  supersedes: z.array(z.string()),
+  conflicts_with: z.array(z.string()),
+  created_at: IsoTimestampSchema,
+  updated_at: IsoTimestampSchema,
+  curator_note: CuratorNoteSchema.nullable().optional(),
+  is_global: z.boolean().optional(),
+  requires_approval: z.boolean().optional(),
+});
+```
+
+### 2. Vault intake schema: `MemoryFrontmatterSchema`
+Defined in **`packages/core/src/store/markdown/memory-doc.ts`** (line 21):
+```typescript
+const MemoryFrontmatterSchema = z.object({
+  id: z.string().min(1),
+  title: z.string(),
+  agent_id: z.string(),
+  status: z.string(),
+  confidence: z.string(),
+  tags: z.array(z.string()),
+  applies_to: z.array(z.string()),
+  supersedes: z.array(z.string()),
+  conflicts_with: z.array(z.string()),
+  flags: z.array(z.object({
+    agent_id: z.string(),
+    reason: z.string(),
+    created_at: IsoTimestampSchema,
+  })).default([]),
+  is_global: z.boolean(),
+  requires_approval: z.boolean(),
+  created_at: IsoTimestampSchema,
+  updated_at: IsoTimestampSchema,
+  curator_note: z.record(z.string(), z.unknown()).nullable(),
+});
+```
+
+### Parse function: `parseMemoryDocument`
+Defined in **`packages/core/src/store/markdown/memory-doc.ts`** (line 73):
+```typescript
+export function parseMemoryDocument(raw: string): Memory {
+  const { data, content } = matter(raw);
+  const result = MemoryFrontmatterSchema.safeParse(coerceDates(data));
+  // ...
+  return { ...result.data, body: content.trim() };
+}
+```
+
+---
+
+## The Discrepancies
+
+### `flags` field
+
+| Schema | Definition |
+|--------|-----------|
+| `MemorySchema` (canonical) | **Absent entirely** — no `flags` field |
+| `MemoryFrontmatterSchema` (vault) | `z.array(z.object({ agent_id, reason, created_at })).default([])` |
+
+The `flags` field is a runtime store concept (spec 047 / ADR 0006) for agent-flagged memories that route to review. It lives in the actual `Memory` interface (`packages/core/src/store/memory-types.ts`, line 42) but was never added to the canonical Zod schema. The file header in `memory-types.ts` (lines 9–12) explicitly documents this intentional divergence:
+
+> *"It deliberately does NOT equal the Zod-derived `Memory` from @librarian/core/schemas — the two have diverged: the store type carries `flags`, the schema does not."*
+
+### `curator_note` field
+
+| Schema | Definition |
+|--------|-----------|
+| `MemorySchema` (canonical) | `CuratorNoteSchema.nullable().optional()` — a **structured** schema with typed fields (`text`, `supersedes`, `run_id`, `operation_id`, `source`, `proposed_action`, `rationale`) |
+| `MemoryFrontmatterSchema` (vault) | `z.record(z.string(), z.unknown()).nullable()` — an **untyped free-form record** |
+
+The canonical schema (`CuratorNoteSchema` in `packages/core/src/schemas/memory.ts`, line 10) defines a strict shape for curator provenance. But the vault parsing schema uses a loose `z.record(z.string(), z.unknown())` because the markdown store persists `curator_note` as a free-form object. The comment on line 22 of `memory.ts` acknowledges this:
+
+> *"These already round-trip through the markdown store, which persists curator_note as a free-form record (`store/markdown/memory-doc.ts`); the schema is typed to match that reality."*
+
+In short: `MemoryFrontmatterSchema` is the pragmatic parser that tolerates what actually exists in vault files (including unknown keys via non-strict parsing), while `MemorySchema` is the aspirational canonical contract that the application layer should produce and consume.

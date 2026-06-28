@@ -1,0 +1,96 @@
+Based on my investigation of the codebase, here is how secret settings (like the curator's LLM token) are persisted and protected:
+
+## Persistence Mechanism
+
+Secret settings are stored in a **JSON sidecar file** (`settings.json`) that lives **outside the git vault**. The file is managed by `createJsonSettingsStore` in `packages/core/src/store/sidecar/settings-store.ts`. Each setting entry has the shape:
+
+```ts
+interface SettingEntry {
+  value: string;       // plaintext for normal settings, AES-256-GCM ciphertext for secrets
+  is_secret: boolean;  // flag indicating whether the value is encrypted
+  updated_at: string;
+}
+```
+
+## Guarantees That Plaintext Never Hits Disk
+
+### 1. Encryption at Rest (AES-256-GCM)
+Secret values are encrypted before being written to disk. The crypto module (`packages/core/src/secret-crypto.ts`) uses:
+- **Algorithm**: `aes-256-gcm` (provides both confidentiality and integrity via authentication tag)
+- **Fresh random IV per encryption**: 96-bit nonce, so encrypting the same value twice yields different ciphertexts
+- **Self-describing payload format**: `gcm1.<iv>.<tag>.<ciphertext>` (base64-encoded segments)
+
+### 2. File Permissions (`0600` — owner-only)
+Two files are written with restrictive permissions:
+
+- **`settings.json`** — in `writeAll()` (line 46–55 of `settings-store.ts`):
+  ```ts
+  fs.writeFileSync(filePath, `${JSON.stringify(map, null, 2)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,  // owner-only
+  });
+  ```
+
+- **`secret.key`** (the master key file) — in `loadOrCreateSecretKeyFile()` (line 115 of `secret-crypto.ts`):
+  ```ts
+  io.writeFileSync(filePath, keyHex, { flag: "wx", mode: 0o600 });
+  ```
+  The `wx` flag atomically creates the file (fails if it already exists), closing the TOCTOU race between `existsSync` and `writeFileSync`.
+
+### 3. Network Isolation of the Admin API
+Per [ADR 0008](docs/adr/0008-auth-secrets-model.md), the admin tRPC API (which can return **decrypted** secrets via `auth.config`) is served on an **internal-only listener** (loopback or docker network), not exposed on the published port. This prevents network-based extraction of plaintext secrets.
+
+### 4. Master Key Externalization
+The master key resolution follows the precedence: `env LIBRARIAN_SECRET_KEY → ${dataDir}/secret.key → generate`. When supplied via environment, the key is **never written to disk** (see `resolveSecretKeyCredential` in `packages/core/src/auth/boot-credentials.ts`, lines 85–91).
+
+## Functions Involved in Writing and Reading Secrets
+
+### Writing a Secret Setting
+1. **`setSetting(key, value, { secret: true })`** in `packages/core/src/store/sidecar/settings-store.ts` (line 57–63):
+   ```ts
+   function setSetting(key: string, value: string, options: { secret?: boolean } = {}): void {
+     const secret = options.secret === true;
+     const stored = secret ? encryptSecret(value, requireKey()) : value;
+     const map = readAll();
+     map[key] = { value: stored, is_secret: secret, updated_at: nowIso() };
+     writeAll(map);
+   }
+   ```
+
+2. **`encryptSecret(plaintext, key)`** in `packages/core/src/secret-crypto.ts` (line 152–163):
+   ```ts
+   export function encryptSecret(plaintext: string, key: Buffer): string {
+     const iv = randomBytes(IV_BYTES);
+     const cipher = createCipheriv(ALGORITHM, key, iv);
+     const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+     const tag = cipher.getAuthTag();
+     return [VERSION, iv.toString("base64"), tag.toString("base64"), ciphertext.toString("base64")].join(".");
+   }
+   ```
+
+### Reading a Secret Setting
+1. **`getSetting(key)`** in `packages/core/src/store/sidecar/settings-store.ts` (line 65–69):
+   ```ts
+   function getSetting(key: string): string | null {
+     const entry = readAll()[key];
+     if (!entry) return null;
+     return entry.is_secret ? decryptSecret(entry.value, requireKey()) : entry.value;
+   }
+   ```
+
+2. **`decryptSecret(payload, key)`** in `packages/core/src/secret-crypto.ts` (line 170–188):
+   ```ts
+   export function decryptSecret(payload: string, key: Buffer): string {
+     const [version, ivB64, tagB64, ctB64] = payload.split(".");
+     // ... validation ...
+     const decipher = createDecipheriv(ALGORITHM, key, iv);
+     decipher.setAuthTag(tag);
+     return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+   }
+   ```
+
+### Master Key Resolution (Boot Path)
+- **`resolveBootCredentials(input)`** in `packages/core/src/auth/boot-credentials.ts` (line 72–78) — orchestrates credential resolution
+- **`resolveSecretKeyCredential(input, io, signals)`** in the same file (line 80–101) — implements the `env → file → generate` precedence
+- **`resolveSecretKey(raw)`** in `packages/core/src/secret-crypto.ts` (line 37–67) — validates and parses the 32-byte key (hex or base64), rejecting low-entropy placeholders
+- **`loadOrCreateSecretKeyFile(filePath, io)`** in `packages/core/src/secret-crypto.ts` (line 110–117) — reads or generates the key file with `0600` permissions

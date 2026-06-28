@@ -1,0 +1,36 @@
+symbol: searchReferences
+ts-morph set: 21   ripgrep set: 47   intersection: 19
+
+--- ONLY in ts-morph (2) = grep MISSED these real references ---
+  [import] packages/core/src/store/librarian-store.ts:20:23  |  searchReferences as searchVaultReferences,
+  [usage] packages/core/src/store/librarian-store.ts:345:7  |  searchVaultReferences(vault, embedder, query, {
+
+--- ONLY in ripgrep (28) = grep FALSE POSITIVES (decoys/comments/strings/aliases) ---
+  apps/dashboard/app/(memories)/actions.ts:190:49  |  // The References retrieval tester. Calls vault.searchReferences — the same store
+  apps/dashboard/app/(memories)/actions.ts:202:43  |  const result = await serverTRPC.vault.searchReferences.mutate({
+  apps/dashboard/components/memories/types.ts:14:52  |  export type ReferenceHit = RouterOutputs["vault"]["searchReferences"]["references"][number];
+  apps/dashboard/tests/memories-actions.test.ts:21:7  |  searchReferences: { mutate: searchRefsMock },
+  packages/core/src/store/librarian-store.ts:344:5  |  searchReferences: (query, limit) =>
+  packages/core/src/store/librarian-store.ts:350:8  |  // searchReferences indexes, so this is a faithful "searched" denominator.
+  packages/core/src/store/librarian-store.ts:84:3  |  searchReferences(query: string, limit?: number): Promise<ReferenceHit[]>;
+  packages/core/src/store/librarian-store.ts:88:63  |  * "references exist but none matched". Counts exactly what searchReferences
+  packages/core/tests/store/corpus-index.test.ts:4:4  |  // searchReferences searches references/ separately. It's the disposable
+  packages/core/tests/store/corpus-index.test.ts:88:44  |  it("references/ are retrievable only via searchReferences, never recall", async () => {
+  packages/core/tests/store/reference-search.test.ts:60:11  |  describe("searchReferences (chunked, cache-backed)", () => {
+  packages/mcp-server/src/mcp/tools/index.ts:11:8  |  import searchReferences from "./search-references.js";
+  packages/mcp-server/src/mcp/tools/index.ts:21:3  |  searchReferences,
+  packages/mcp-server/src/mcp/tools/search-references.ts:28:14  |  // store.searchReferences clamps the limit (the invariant lives there).
+  packages/mcp-server/src/mcp/tools/search-references.ts:30:30  |  const hits = await store.searchReferences(query, limit);
+  packages/mcp-server/src/mcp/tools/search-references.ts:35:16  |  export default searchReferences;
+  packages/mcp-server/src/mcp/tools/search-references.ts:9:7  |  const searchReferences: ToolDefinition = {
+  packages/mcp-server/src/trpc/vault.ts:120:36  |  * A thin pass-through to `store.searchReferences`, the SAME method the
+  packages/mcp-server/src/trpc/vault.ts:126:3  |  searchReferences: adminProcedure
+  packages/mcp-server/src/trpc/vault.ts:138:42  |  const references = await ctx.store.searchReferences(input.query, input.limit);
+  packages/mcp-server/tests/trpc/vault-search-references.test.ts:100:39  |  await expect(admin(store).vault.searchReferences({ query: "   " })).rejects.toMatchObject({
+  packages/mcp-server/tests/trpc/vault-search-references.test.ts:114:31  |  await expect(anon.vault.searchReferences({ query: "piano" })).rejects.toMatchObject({
+  packages/mcp-server/tests/trpc/vault-search-references.test.ts:1:10  |  // vault.searchReferences tRPC procedure (spec 2026-06-19 — dashboard retrieval
+  packages/mcp-server/tests/trpc/vault-search-references.test.ts:49:22  |  describe("tRPC vault.searchReferences (spec 2026-06-19 Task 1)", () => {
+  packages/mcp-server/tests/trpc/vault-search-references.test.ts:59:65  |  const { references, searched } = await admin(store).vault.searchReferences({
+  packages/mcp-server/tests/trpc/vault-search-references.test.ts:5:47  |  // procedure is a thin pass-through to `store.searchReferences`, the identical
+  packages/mcp-server/tests/trpc/vault-search-references.test.ts:73:65  |  const { references, searched } = await admin(store).vault.searchReferences({
+  packages/mcp-server/tests/trpc/vault-search-references.test.ts:91:55  |  const { references } = await admin(store).vault.searchReferences({ query: "piano tuning" });

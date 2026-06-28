@@ -1,0 +1,4 @@
+  10 read
+   6 find
+   6 grep
+   1 ls

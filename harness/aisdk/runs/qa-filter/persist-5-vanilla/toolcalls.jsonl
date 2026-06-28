@@ -1,0 +1,11 @@
+{"t":1782662034218,"tool":"list_dir","path":"."}
+{"t":1782662034225,"tool":"grep","pattern":"secret"}
+{"t":1782662044378,"tool":"list_dir","path":"packages/core/src"}
+{"t":1782662044381,"tool":"grep","pattern":"secret-crypto"}
+{"t":1782662047231,"tool":"read_file","path":"packages/core/src/secret-crypto.ts"}
+{"t":1782662047231,"tool":"read_file","path":"packages/core/src/store/sidecar/settings-store.ts"}
+{"t":1782662054204,"tool":"read_file","path":"packages/core/src/auth/boot-credentials.ts"}
+{"t":1782662054214,"tool":"grep","pattern":"0008-auth-secrets-model"}
+{"t":1782662057738,"tool":"read_file","path":"docs/adr/0008-auth-secrets-model.md"}
+{"t":1782662061691,"tool":"read_file","path":"packages/core/src/store/settings-store.ts"}
+{"t":1782662062946,"tool":"read_file","path":"packages/core/src/store/settings-types.ts"}
