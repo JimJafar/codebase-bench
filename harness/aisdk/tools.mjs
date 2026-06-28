@@ -82,6 +82,22 @@ export function baseTools(workdir, log) {
           .map(e => (e.isDirectory() ? e.name + '/' : e.name)).sort().join('\n');
       },
     }),
+    bash: tool({
+      description: 'Run a shell command from the project root. Use it to run the test suite, build, search the code, or any shell operation. Returns combined stdout+stderr (and the exit code when non-zero).',
+      inputSchema: z.object({ command: z.string().describe('The shell command to run (bash -c)') }),
+      execute: async ({ command }) => {
+        log?.('bash', { command: command.slice(0, 300) });
+        try {
+          const { stdout, stderr } = await pexec('bash', ['-c', command], { cwd: workdir, timeout: 180000, maxBuffer: 16 * 1024 * 1024 });
+          const out = (stdout + (stderr ? '\n[stderr]\n' + stderr : '')).trim();
+          return out.length > 30000 ? out.slice(0, 30000) + '\n…[truncated]' : (out || '(no output)');
+        } catch (e) {
+          const out = ((e.stdout || '') + (e.stderr ? '\n[stderr]\n' + e.stderr : '')).trim();
+          const tag = e.killed ? 'timed out' : `exit ${e.code}`;
+          return `[${tag}]\n` + (out.length > 30000 ? out.slice(0, 30000) + '\n…[truncated]' : out || '(no output)');
+        }
+      },
+    }),
   };
 }
 

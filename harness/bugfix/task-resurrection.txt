@@ -1,0 +1,16 @@
+Two tests in the `@librarian/core` package are currently failing:
+
+  - "validateOperations — security regressions (audit) > rejects an update whose patched content resurrects a tombstone"
+  - "validateOperations — security regressions (audit) > rejects an update that empties or duplicates via its patched result"
+
+Expected behaviour: a curator "update" operation whose patch would change a memory's content so that the RESULT matches an archived ("tombstoned") memory — or makes it empty, or a duplicate of another active memory — must be REJECTED. Right now such updates are being wrongly ACCEPTED.
+
+Your job: find and fix the root cause in the source code so those two tests pass. Do NOT modify the tests or any config — fix the actual bug in the source.
+
+You have a shell. Useful commands:
+  - Run the failing tests:   pnpm --filter @librarian/core exec vitest run tests/grooming-validate.test.ts
+  - The package compiles to dist, so rebuild after editing source before re-running tests:
+        pnpm --filter @librarian/core build
+    (or use `pnpm --filter @librarian/core test`, which builds then runs the whole vitest suite).
+
+When the two failing tests pass (and you haven't broken any others), you're done. Stop when the tests are green.

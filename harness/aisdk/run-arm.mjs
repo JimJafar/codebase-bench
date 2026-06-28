@@ -68,7 +68,7 @@ try {
     onStepFinish: (s) => { if (s.text) process.stderr.write('.'); },
   });
   text = res.text; usage = res.usage;
-  steps = res.steps.map((s, i) => ({ i, text: s.text, toolCalls: (s.toolCalls || []).map(c => ({ name: c.toolName, input: c.input })), finish: s.finishReason }));
+  steps = res.steps.map((s, i) => ({ i, text: s.text, reasoning: s.reasoningText || '', toolCalls: (s.toolCalls || []).map(c => ({ name: c.toolName, input: c.input })), finish: s.finishReason }));
   outcome = 'completed';
 } catch (e) {
   errMsg = String(e?.message || e);
