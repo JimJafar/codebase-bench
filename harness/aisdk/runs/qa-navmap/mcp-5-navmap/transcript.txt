@@ -1,0 +1,76 @@
+Now I have the complete picture. Here is the answer:
+
+---
+
+## Two HTTP Listeners
+
+The HTTP layer creates two separate `http.Server` instances (documented in the comments of `packages/mcp-server/src/http/server.ts` L21–24 and `packages/mcp-server/src/http/routes.ts` L7–25). The `surface` option on `HttpServerOptions` selects which one:
+
+### 1. `"public"` surface (the published port)
+
+**Paths served** (`packages/mcp-server/src/http/routes.ts`):
+- `GET /healthz` — L88: health probe, unauthenticated
+- `GET /primer.md` — L127: primer document, unauthenticated by design
+- `/mcp` — L142: the MCP JSON-RPC endpoint (GET returns info, POST dispatches)
+
+Everything else (including `/trpc/*`) returns 404 on this surface.
+
+### 2. `"internal"` surface (loopback/docker-network, unpublished)
+
+**Paths served** (`packages/mcp-server/src/http/routes.ts` L76–83):
+- `/trpc/*` — the admin tRPC API, served via the tRPC HTTP adapter
+
+Everything else (`/mcp`, `/healthz`, `/primer.md`) returns 404 on this surface.
+
+---
+
+## Role Resolution by `authenticateMcp`
+
+The function `authenticateMcp` in `packages/mcp-server/src/http/auth.ts` (L64–82) branches on the `surface` parameter:
+
+| Surface | Resolved Role | How |
+|---|---|---|
+| `"internal"` | **`admin`** | L70: returns `{ role: "admin" }` immediately — no bearer token needed. The socket itself is the boundary. |
+| `"public"` | **`agent` only** | L74–81: tries agent credentials (env token, agent token map, DB-minted token via `resolveAgent` at L85–102), then falls back to `allowNoAuth` bypass (L79). **Never** resolves to admin. |
+
+---
+
+## Why `/mcp` Can Never Resolve to Admin
+
+Three layers of defense ensure this:
+
+1. **Surface isolation** (`packages/mcp-server/src/http/routes.ts` L142–145): The `/mcp` path only exists on the `"public"` surface. The internal surface 404s it.
+
+2. **`authenticateMcp` has no admin path for `"public"`** (`packages/mcp-server/src/http/auth.ts` L64–82): When `surface === "public"`, the function only calls `resolveAgent` (which always returns `{ role: "agent" }`) or the `allowNoAuth` bypass (which also returns `{ role: "agent" }`). There is no branch that returns `{ role: "admin" }`. The JSDoc at L58–62 explicitly states: "AGENT-ROLE ONLY. There is deliberately NO branch that resolves to admin here."
+
+3. **The admin token is no longer a network gate** (`packages/mcp-server/src/http/auth.ts` L15–18): The `adminToken` field in `AuthConfig` is documented as "NO LONGER a network gate — it never grants a role in `authenticateMcp`." It only seeds the tRPC context for the `auth.enable` timing-safe compare.
+
+---
+
+## Where the `adminOnly` Gate Is Actually Enforced
+
+The `adminOnly` gate is enforced in the **dispatch layer**, not in the tool definitions themselves. Specifically:
+
+**`callTool` in `packages/mcp-server/src/mcp/dispatch.ts` L79–92**:
+
+```typescript
+function callTool(
+  store: LibrarianStore,
+  name: string,
+  args: Record<string, unknown>,
+  context: ToolContext,
+): ReturnType<ToolDefinition["handler"]> {
+  const tool = toolsByName.get(name);
+  if (!tool) throw new Error(`Unknown tool: ${name}`);
+  if (tool.adminOnly && context.role !== "admin") {   // ← gate at L87
+    throw new Error(`Tool ${name} requires admin authorization.`);
+  }
+  // ...
+}
+```
+
+The `ToolDefinition` interface (`packages/mcp-server/src/mcp/tool.ts` L29–35) declares `adminOnly?: boolean` as an optional field. None of the seven registered tools (`recall`, `remember`, `flagMemory`, `storeHandoff`, `listHandoffs`, `claimHandoff`, `searchReferences`) set it — confirmed by grep returning zero matches in `packages/mcp-server/src/mcp/tools/`.
+
+Additionally, `toolsForRole` at L123–126 filters `adminOnly` tools from the `tools/list` response for non-admin callers, so agents won't even see admin-only tools in the listing.
+
+**In practice**: Since no tool currently sets `adminOnly`, the gate exists as infrastructure for future admin-only tools but is not actively blocking any of the seven current tools. The admin role is instead exercised through the tRPC API on the internal surface (e.g., `packages/mcp-server/src/trpc/activity.ts`, `packages/mcp-server/src/trpc/memories.ts`, etc.), which is isolated by network topology rather than per-tool authorization.

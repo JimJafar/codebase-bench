@@ -5,7 +5,7 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { generateText, stepCountIs } from 'ai';
 import { promises as fs } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { baseTools, serenaTools, placeboTools } from './tools.mjs';
+import { baseTools, serenaTools, placeboTools, navmapTools } from './tools.mjs';
 
 function arg(name, def) {
   const i = process.argv.indexOf('--' + name);
@@ -21,6 +21,7 @@ const MODEL = arg('model', 'Qwen3.6-27B-Q5-MTP-TP');
 const BASE_URL = arg('base-url', 'http://localhost:8033/v1');
 const SERENA_URL = arg('serena-url', 'http://127.0.0.1:8765/mcp');
 const SYSTEM_FILE = arg('system', '');
+const MAP_FILE = arg('map-file', '');
 const METRICS_URL = arg('metrics-url', 'http://localhost:8033/api/metrics');
 if (!WORKDIR || !PROMPT_FILE || !OUT) { console.error('need --workdir --prompt-file --out'); process.exit(64); }
 
@@ -38,16 +39,25 @@ const log = (name, info) => toolLog.push({ t: Date.now(), tool: name, ...info })
 // Assemble tools for the arm.
 const tools = { ...baseTools(WORKDIR, log) };
 let serenaHandle = null;
+let mapText = '';
 if (ARM === 'serena') {
   serenaHandle = await serenaTools(SERENA_URL, log);
   Object.assign(tools, serenaHandle.tools);
   console.error(`[serena arm] nav tools: ${serenaHandle.names.join(', ')}`);
 } else if (ARM === 'placebo') {
   Object.assign(tools, placeboTools(log));
+} else if (ARM === 'navmap') {
+  // Pointer-first: drop whole-file read_file in favour of windowed `view`, and
+  // prime the system prompt with the repo map (built by harness/navmap/build-map.mjs).
+  delete tools.read_file;
+  Object.assign(tools, navmapTools(WORKDIR, log));
+  if (!MAP_FILE) { console.error('navmap arm needs --map-file'); process.exit(64); }
+  mapText = await fs.readFile(MAP_FILE, 'utf8');
+  console.error(`[navmap arm] map ~${Math.round(mapText.length / 4)} tok; tools: ${Object.keys(tools).join(', ')}`);
 }
 
 const marvin = createOpenAICompatible({ name: 'marvin', baseURL: BASE_URL, apiKey: 'sk-local-dummy' });
-const system = SYSTEM_FILE
+let system = SYSTEM_FILE
   ? await fs.readFile(SYSTEM_FILE, 'utf8')
   : [
       'You are a precise software engineer working in a TypeScript monorepo.',
@@ -55,6 +65,16 @@ const system = SYSTEM_FILE
       'Make ONLY the requested change; touch all and only the sites that must change.',
       'When done, stop. Do not ask questions.',
     ].join(' ');
+if (ARM === 'navmap' && mapText) {
+  system += [
+    '\n\n## How to navigate this repo',
+    'Below is a REPO MAP: every source file with its exported top-level symbols and their definition line (Lnnn).',
+    'Use it to jump straight to the relevant code with the `view` tool (path + start_line) instead of reading whole',
+    'files or grepping blindly. The map tells you WHERE a symbol is defined; `view` shows you the code there.',
+    'Read small targeted windows; do not pull entire files into context. Keep your context lean.',
+    '\n' + mapText,
+  ].join('\n');
+}
 
 const ctrl = new AbortController();
 const timer = setTimeout(() => ctrl.abort(), TIMEOUT);

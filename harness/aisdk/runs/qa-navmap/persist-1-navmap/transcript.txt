@@ -1,0 +1,96 @@
+Now I have the complete picture. Here are the **three physical persistence mechanisms** used by `LibrarianStore`, with the lowest-level write function for each:
+
+---
+
+## 1. Git-backed Markdown Vault
+
+**What it stores:** Memories, handoffs, inbox items, the primer (`primer.md`), curator addenda (`.curator/`), and reference documents (`references/`).
+
+**Lowest-level write function:** `writeText` in `packages/core/src/store/corpus/vault.ts` (L95–L99):
+
+```typescript
+function writeText(relPath: string, content: string): void {
+    const abs = within(relPath);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, content, "utf8");
+}
+```
+
+Every vault write is then committed via `commitAll` in `packages/core/src/store/git/sync-git-ops.ts` (L130–L135), which shells out to `git add -A` and `git commit -m`. The actual byte write is `fs.writeFileSync` — the git commit is the durability layer on top.
+
+All higher-level stores route through this:
+- `createMarkdownMemoryStore` (`packages/core/src/store/markdown/markdown-memory-store.ts`) → `vault.writeText()`
+- `createMarkdownHandoffStore` → `vault.writeText()`
+- `createVaultFileStore` (`packages/core/src/store/vault-files.ts`) → `vault.writeText()`
+- `writeInbox` (`packages/core/src/store/corpus/inbox.ts`) → `vault.writeText()`
+
+---
+
+## 2. Sidecar JSON Files
+
+**What it stores:** Settings/secrets (`settings.json`), curation run bookkeeping (`curation-runs.json`), and intake decision logs (`intake-runs.json`). These live **outside** the git vault so they are never pushed to a remote.
+
+**Lowest-level write function:** Each sidecar store has its own `writeAll` closure that calls `fs.writeFileSync`:
+
+- **Settings** — `writeAll` in `packages/core/src/store/sidecar/settings-store.ts` (L46–L55):
+  ```typescript
+  function writeAll(map: Record<string, SettingEntry>): void {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(filePath, `${JSON.stringify(map, null, 2)}\n`, {
+          encoding: "utf8",
+          mode: 0o600,
+      });
+  }
+  ```
+
+- **Curation** — `writeAll` in `packages/core/src/store/sidecar/curation-store.ts` (L88–L91):
+  ```typescript
+  function writeAll(data: CurationData): void {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  }
+  ```
+
+- **Intake** — `writeAll` in `packages/core/src/store/sidecar/intake-store.ts` (L91–L94):
+  ```typescript
+  function writeAll(data: IntakeData): void {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  }
+  ```
+
+All three use the identical pattern: whole-file read-modify-write via `fs.writeFileSync`.
+
+---
+
+## 3. Embedding Cache (JSON files)
+
+**What it stores:** Per-file chunk vectors keyed by `(modelId, relPath, contentHash)`. Lives in `<data-dir>/embeddings-cache/` — outside the vault so it is never version-controlled or pushed.
+
+**Lowest-level write function:** `put` in `packages/core/src/store/index/embedding-cache.ts` (L107–L117):
+
+```typescript
+put(relPath, contentHash, entries) {
+    const record: CacheRecord = { version: 1, modelId, path: relPath, contentHash, entries };
+    try {
+        fs.mkdirSync(modelDir, { recursive: true });
+        fs.writeFileSync(recordPath(relPath), JSON.stringify(record), "utf8");
+    } catch {
+        /* fail-soft: an unwritable cache only costs a future re-embed */
+    }
+},
+```
+
+This is fail-soft — a write failure is silently ignored (the cache is derived state that can always be rebuilt).
+
+---
+
+## Summary
+
+| Mechanism | Location | Write Primitive | File |
+|---|---|---|---|
+| **Git vault** (markdown) | `<data-dir>/vault/` | `writeText` → `fs.writeFileSync` | `vault.ts:95` |
+| **Sidecar JSON** (settings, curation, intake) | `<data-dir>/*.json` | `writeAll` → `fs.writeFileSync` | `settings-store.ts:46`, `curation-store.ts:88`, `intake-store.ts:91` |
+| **Embedding cache** (JSON) | `<data-dir>/embeddings-cache/` | `put` → `fs.writeFileSync` | `embedding-cache.ts:107` |
+
+All three ultimately call Node.js `fs.writeFileSync` as the actual byte-write primitive. The git vault adds a durability layer on top via `git add -A` / `git commit` (in `sync-git-ops.ts:130`), while the sidecar JSON files and embedding cache are plain file writes with no additional versioning.

@@ -1,0 +1,1424 @@
+# Repo map — /tmp/e0/librarian-refs (exported top-level symbols per source file)
+# Lnnn = definition line (jump there with the 'view' tool). fn=function/arrow-const;
+# class lists method names; interface/type/enum/const named. Re-exports omitted (shown where defined).
+
+
+## packages/cli
+
+packages/cli/src/commands/_shared.ts
+  L   7 interface CliResult
+  L  12 type Command
+
+packages/cli/src/commands/auth.ts
+  L  37 interface AuthCommandDeps
+  L  65 fn resetPasswordCommand(store: Parameters<Command>[0], _positionals: string[], flags: FlagMap, deps: AuthCommandDeps = {}): CliResult
+  L 118 const authVerbs: Record<string, Command>
+  L 124 fn authUsage(): string
+
+packages/cli/src/commands/backup.ts
+  L   9 fn backupCommand(store: LibrarianStore, _positionals: string[], _flags: FlagMap): CliResult
+
+packages/cli/src/commands/export.ts
+  L   8 fn exportCommand(store: LibrarianStore, _positionals: string[], flags: FlagMap): CliResult
+
+packages/cli/src/commands/handoffs-list.ts
+  L   4 fn handoffsList(store, _positionals, flags)
+
+packages/cli/src/commands/handoffs-purge.ts
+  L   3 fn handoffsPurge(store, positionals, flags)
+
+packages/cli/src/commands/handoffs-show.ts
+  L   3 fn handoffsShow(store, positionals, flags)
+
+packages/cli/src/commands/index.ts
+  L  12 const handoffVerbs: Record<string, Command>
+
+packages/cli/src/commands/migrate-data-dir.ts
+  L  22 fn migrateDataDirCommand(store: LibrarianStore, _positionals: string[], flags: FlagMap): CliResult
+
+packages/cli/src/commands/restore.ts
+  L  42 interface RestoreCommandDeps
+  L 146 fn restoreCommand(store: LibrarianStore, _positionals: string[], flags: FlagMap, deps: RestoreCommandDeps = {}): CliResult
+
+packages/cli/src/parse-flags.ts
+  L  15 type FlagValue
+  L  16 type FlagMap
+  L  18 interface ParsedArgs
+  L  23 fn parseFlags(args: string[]): ParsedArgs
+  L  58 fn collectArray(value: FlagValue | undefined): string[]
+  L  64 fn parseNumber(value: FlagValue | undefined): number | undefined
+  L  71 fn callerAgent(flags: FlagMap): string
+  L  90 fn readSummary(flags: FlagMap): string | null
+  L  99 fn flagString(value: FlagValue | undefined): string | undefined
+
+packages/cli/src/prompt.ts
+  L  10 fn readHiddenLine(promptText: string): string | null
+
+packages/cli/src/runtime.ts
+  L  32 fn runCli(argv: string[], store: LibrarianStore): CliResult
+  L 127 fn usage(): string
+  L 145 fn handoffsUsage(): string
+
+packages/cli/src/store.ts
+  L  43 fn resolveCliSecretKey(dataDir: string, env: NodeJS.ProcessEnv = process.env): Buffer | null
+  L  68 fn createCliStore(env: NodeJS.ProcessEnv = process.env): LibrarianStore
+
+## packages/cli/vitest.config.ts
+
+packages/cli/vitest.config.ts
+  L   3 export default
+
+## packages/core
+
+packages/core/src/auth/agent-tokens.ts
+  L  37 interface AgentTokenMeta
+  L  44 interface CreatedAgentToken
+  L  53 fn createAgentToken(store: SettingsLike, input: { agentId: string; label?: string }): CreatedAgentToken
+  L  80 fn listAgentTokens(store: SettingsLike): AgentTokenMeta[]
+  L  96 fn revokeAgentToken(store: SettingsLike, id: string): boolean
+  L 102 fn verifyAgentToken(store: SettingsLike, presented: string): { agentId: string } | null
+
+packages/core/src/auth/auth-config.ts
+  L  21 type OAuthProvider
+  L  22 type AuthMethod
+  L  24 interface OAuthClient
+  L  29 interface AuthConfig
+  L  53 fn setEnabled(store: SettingsLike, enabled: boolean): void
+  L  57 fn setOAuth(store: SettingsLike, provider: OAuthProvider, client: OAuthClient): void
+  L  66 fn setOwner(store: SettingsLike, provider: OAuthProvider, ownerId: string): void
+  L  73 fn deriveAuthSecret(secretKey: Buffer | null): string | null
+  L  87 fn getAuthConfig(store: SettingsLike, secretKey: Buffer | null): AuthConfig
+  L 113 interface AuthStatus
+  L 127 fn getAuthStatus(store: SettingsLike): AuthStatus
+  L 152 fn isAuthConfigComplete(config: AuthConfig): boolean
+  L 168 interface EnableAuthInput
+  L 174 type EnableAuthResult
+  L 185 fn enableAuth(store: SettingsLike, input: EnableAuthInput): EnableAuthResult
+
+packages/core/src/auth/boot-credentials.ts
+  L  23 type CredentialSource
+  L  25 interface BootCredentialSignal
+  L  32 interface ResolvedBootCredentials
+  L  37 interface BootCredentialsInput
+  L  72 fn resolveBootCredentials(input: BootCredentialsInput): ResolvedBootCredentials
+
+packages/core/src/auth/password.ts
+  L  13 const PASSWORD_KEY
+  L  23 type SettingsLike
+  L  46 fn readJsonSetting(store: SettingsLike, key: string): T | null
+  L  55 fn assertPasswordPolicy(password: string): void
+  L  61 fn setOwnerPassword(store: SettingsLike, username: string, password: string): void
+  L  91 fn verifyOwnerPassword(store: SettingsLike, username: string, password: string): boolean
+  L 105 fn hasOwnerPassword(store: SettingsLike): boolean
+  L 110 fn ownerPasswordUsername(store: SettingsLike): string | null
+  L 121 const LOCKOUT_KEY
+  L 138 interface LockoutState
+  L 144 interface OwnerAuthResult
+  L 158 fn getLockoutState(store: SettingsLike, now: Date = new Date()): LockoutState
+  L 168 fn resetLockout(store: SettingsLike): void
+  L 222 fn authenticateOwner(store: SettingsLike, username: string, password: string, now: Date = new Date()): OwnerAuthResult
+  L 276 fn mintSetupLink(store: SettingsLike, ttlMs: number, now: Date = new Date()): string
+  L 299 fn consumeSetupLink(store: SettingsLike, token: string, now: Date = new Date()): boolean
+
+packages/core/src/backup/config.ts
+  L  26 const BACKUP_BRANCH
+  L  28 interface BackupConfig
+  L  68 fn readBackupConfig(store: SettingsReader, env: NodeJS.ProcessEnv = process.env): BackupConfig
+  L  89 interface BackupRemote
+  L 101 fn resolveBackupRemote(store: SettingsReader, env: NodeJS.ProcessEnv = process.env): BackupRemote | null
+  L 117 const BackupConfigPatchSchema
+  L 122 type BackupConfigPatch
+  L 124 fn writeBackupConfig(store: SettingsWriter, patch: BackupConfigPatch): void
+
+packages/core/src/backup/export.ts
+  L  11 type ExportFormat
+  L  13 fn exportData(store: LibrarianStore, options: { format: ExportFormat }): string
+
+packages/core/src/backup/restore-staging.ts
+  L  20 const RESTORE_MARKER
+  L  21 const RESTORE_FAILED_MARKER
+  L  25 const PRE_RESTORE_BAK
+  L  27 interface StageRestoreResult
+  L  33 interface ApplyRestoreResult
+  L  78 fn stageRestore(store: LibrarianStore): StageRestoreResult
+  L 111 fn applyPendingRestore(dataDir: string): ApplyRestoreResult
+
+packages/core/src/backup/run.ts
+  L  19 interface RunBackupResult
+  L  58 fn runBackup(store: LibrarianStore, options: { trigger?: BackupRunTrigger } = {}): Promise<RunBackupResult>
+  L 101 fn runBackupTick(store: LibrarianStore): Promise<RunBackupResult | null>
+
+packages/core/src/backup/runs.ts
+  L  14 type BackupRunStatus
+  L  15 type BackupRunTrigger
+  L  17 interface BackupRun
+  L  31 interface FinishBackupRun
+  L  41 const BACKUP_RUNS_FILE
+  L  83 fn startBackupRun(store: RunsStore, trigger: BackupRunTrigger): string
+  L 105 fn finishBackupRun(store: RunsStore, id: string, result: FinishBackupRun): void
+  L 120 fn listBackupRuns(store: RunsStore, limit = 10): BackupRun[]
+  L 136 fn reconcileStaleBackupRuns(store: RunsStore): void
+  L 152 fn latestTerminalBackupRun(store: RunsStore): BackupRun | null
+  L 157 fn lastSuccessfulBackupRun(store: RunsStore): BackupRun | null
+
+packages/core/src/backup/sync/github-config.ts
+  L  10 interface GithubSyncConfig
+  L  24 fn isValidGithubRepoSlug(repo: string): boolean
+  L  32 fn githubRepoSlugError(repo: string): string
+  L  46 fn resolveGithubSyncConfig(store: SettingsReader, env: NodeJS.ProcessEnv = process.env): GithubSyncConfig | null
+
+packages/core/src/caller-audit.ts
+  L  12 interface CallerIdGroup
+  L  19 interface CallerIdAudit
+  L  34 fn auditCallerIds(rawIds: Iterable<string>): CallerIdAudit
+
+packages/core/src/caller-backfill.ts
+  L  25 interface BackfillChange
+  L  34 interface BackfillSection
+  L  43 interface CallerBackfillReport
+  L  49 interface BackfillOptions
+  L 107 fn backfillCallerIds(store: LibrarianStore, options: BackfillOptions = {}): CallerBackfillReport
+
+packages/core/src/caller-identity.ts
+  L  21 type CallerRole
+  L  27 type ActorKind
+  L  30 const SYSTEM_ACTOR_IDS
+  L  43 type CallerAliasMap
+  L  45 interface ResolveCallerInput
+  L  68 interface ResolvedCaller
+  L  84 fn normaliseCallerId(raw: string): string
+  L 108 fn isReservedId(id: string): boolean
+  L 117 fn actorKind(id: string): ActorKind
+  L 184 fn toCanonicalId(raw: string, aliases: CallerAliasMap): string
+  L 197 fn resolveCaller(input: ResolveCallerInput): ResolvedCaller
+
+packages/core/src/constants.ts
+  L  17 const DEFAULT_AGENT_ID
+  L  19 fn nowIso(): string
+  L  23 fn makeId(prefix: string): string
+  L  27 fn asArray(value: unknown): string[]
+  L  33 fn normalizeString(value: unknown, fallback = ""): string
+  L  38 fn normalizeEnum(value: unknown, allowed: readonly T[], fallback: T): T
+  L  47 interface NormalizedMemoryInput
+  L  61 fn normalizeMemoryInput(input: Record<string, unknown> = {}): NormalizedMemoryInput
+
+packages/core/src/curator-addendum.ts
+  L  19 type CuratorJob
+  L  22 interface JobAddendum
+  L  34 interface AddendumStore
+  L  42 const LEGACY_PROMPT_ADDENDUM_KEY
+  L  51 const ADDENDUM_MAX_BYTES
+  L  59 fn readJobAddendum(store: AddendumStore, job: CuratorJob): JobAddendum
+  L  73 fn setJobAddendum(store: AddendumStore, job: CuratorJob, content: string): JobAddendum
+  L 106 fn migrateCuratorAddendum(store: AddendumStore): void
+
+packages/core/src/curator-apply-policy.ts
+  L  22 type CuratorOperationType
+  L  24 type ApplyDecision
+  L  26 interface ApplyDecisionInput
+  L  39 fn decideApplication(input: ApplyDecisionInput): ApplyDecision
+  L  50 const APPLY_CONFIDENCE_THRESHOLD_KEY
+  L  53 const DEFAULT_APPLY_CONFIDENCE_THRESHOLD
+  L  72 fn readApplyConfidenceThreshold(store: LlmConnectionReader): number
+  L  83 fn writeApplyConfidenceThreshold(store: LlmConnectionWriter, value: number): void
+
+packages/core/src/curator-consumers.ts
+  L  36 type CuratorConsumer
+  L  37 const CURATOR_CONSUMERS: readonly CuratorConsumer[]
+  L  49 type LlmConsumer
+  L  60 interface ConsumerConfig
+  L  84 interface ConsumerConfigPatch
+  L  93 const ConsumerConfigPatchSchema
+  L 149 fn readConsumerConfig(store: ConsumerReader, consumer: LlmConsumer): ConsumerConfig
+  L 187 fn writeConsumerConfig(store: ConsumerStore, consumer: LlmConsumer, patch: ConsumerConfigPatch): void
+  L 220 fn resolveConsumerToken(store: ConsumerReader, consumer: LlmConsumer): string | null
+  L 243 fn migrateLegacyCuratorLlm(store: ConsumerStore): boolean
+
+packages/core/src/curator-pause.ts
+  L  23 const CURATOR_PAUSE_KEY
+  L  29 const CURATOR_PAUSE_TTL_MS
+  L  35 fn pauseCuratorForRestore(store: SettingsStore, now: Date = new Date()): void
+  L  41 fn resumeCuratorAfterRestore(store: SettingsStore): void
+  L  50 fn isCuratorPausedForRestore(store: SettingsStore, now: Date = new Date()): boolean
+
+packages/core/src/curator-prompt.ts
+  L  46 const CURATOR_PROMPT_VERSION
+  L 120 type CuratorPromptInput
+  L 149 fn buildBaseCuratorPrompt(mode: "intake" | "grooming"): string
+  L 153 fn buildCuratorPrompt(input: CuratorPromptInput): LlmMessage[]
+
+packages/core/src/formatters/index.ts
+  L   6 interface RecallItem
+  L  12 interface FormatRecallOptions
+  L  20 fn formatRecall(memories: RecallItem[], heading: string = "Relevant Memories", options: FormatRecallOptions = {}): string
+
+packages/core/src/formatters/memory-diff.ts
+  L  19 interface DiffableMemory
+  L  34 fn unifiedMemoryDiff(oldMem: DiffableMemory, newMem: DiffableMemory): string
+
+packages/core/src/grooming-apply.ts
+  L  45 interface ApplyStore
+  L  59 interface ApplyDeps
+  L  70 interface ApplySummary
+  L  84 fn applyOperations(validated: ValidatedOperation[], context: ValidationContext, deps: ApplyDeps): ApplySummary
+
+packages/core/src/grooming-chat.ts
+  L  35 type ChatJob
+  L  38 interface ChatGroundingMemory
+  L  49 interface ChatGroomingOp
+  L  61 interface ChatIntakeOp
+  L  69 interface ChatMemoryGrounding
+  L  76 interface ChatJobHistory
+  L  91 type ChatResponse
+  L 136 const ProposedActionSchema
+  L 143 type ProposedAction
+  L 169 interface BuildGroundedMessagesInput
+  L 187 fn buildGroundedMessages(input: BuildGroundedMessagesInput): LlmMessage[]
+  L 252 fn inferChatJob(history: ChatJobHistory): ChatJob
+  L 268 fn parseChatOutput(raw: string): ChatResponse
+  L 324 interface RunChatTurnInput
+  L 349 fn runChatTurn(input: RunChatTurnInput): Promise<ChatResponse>
+
+packages/core/src/grooming-config.ts
+  L  59 const GROOMING_ENABLED_KEY
+  L  68 const LAST_SCHEDULED_GROOM_KEY
+  L  72 const LEGACY_GROOMING_ENABLED_KEY
+  L  85 const LEGACY_SCHEDULE_KEYS
+  L 123 interface GroomingConfig
+  L 160 interface GroomingConfigPatch
+  L 173 const GroomingConfigPatchSchema
+  L 199 fn readGroomingConfig(store: ConfigReader): GroomingConfig
+  L 224 fn findLegacyScheduleKeys(store: ConfigReader): string[]
+  L 234 fn readLastScheduledGroomAt(store: ConfigReader): Date | null
+  L 246 fn writeLastScheduledGroomAt(store: ConfigWriter, at: Date): void
+  L 275 fn migrateJobEnablement(store: ConfigReader & ConfigWriter, options: { legacyIntakeEnv?: string } = {}): void
+  L 324 fn migrateGroomingSchedule(store: ConfigReader & ConfigWriter): void
+  L 338 fn writeGroomingConfig(store: ConfigWriter, patch: GroomingConfigPatch): void
+
+packages/core/src/grooming-enqueue.ts
+  L  47 type GroomingTrigger
+  L  54 interface RunDueCurationOptions
+  L  73 interface RunDueCurationSummary
+  L  84 fn runDueCuration(options: RunDueCurationOptions): Promise<RunDueCurationSummary>
+
+packages/core/src/grooming-evidence.ts
+  L  27 type SliceKind
+  L  29 interface EvidenceSlice
+  L  38 interface GroomingMemoryRecord
+  L  61 interface GroomingTombstoneRecord
+  L  76 interface GroomingMemorySource
+  L  89 interface MemoryEvidenceCaps
+  L  96 interface MemoryEvidenceItem
+  L 115 interface TombstoneItem
+  L 127 interface MemoryEvidenceBundle
+  L 149 fn gatherMemoryEvidence(source: GroomingMemorySource, slice: EvidenceSlice, caps: MemoryEvidenceCaps): MemoryEvidenceBundle
+
+packages/core/src/grooming-fingerprint.ts
+  L  29 fn normalizeForFingerprint(text: string): string
+  L  39 fn normalizedTitle(title: string): string
+  L  49 fn contentFingerprint(title: string, body: string): string
+  L  61 fn curationContentFingerprint(title: string, body: string): string
+  L  66 fn curationNormalizedTitle(title: string): string
+  L  76 interface TombstoneRef
+  L  93 fn matchesTombstone(candidate: { title: string; body: string }, tombstones: Iterable<TombstoneRef>): TombstoneRef | null
+
+packages/core/src/grooming-llm-client.ts
+  L  15 interface LlmClientConfig
+  L  29 type LlmRole
+  L  31 interface LlmMessage
+  L  36 interface LlmCompletionRequest
+  L  48 interface LlmUsage
+  L  54 interface LlmCompletion
+  L  63 type LlmErrorKind
+  L  65 class LlmClientError
+  L  76 interface LlmClient
+  L  82 interface LlmClientDeps
+  L  89 fn createGroomingLlmClient(config: LlmClientConfig, deps: LlmClientDeps = {}): LlmClient
+
+packages/core/src/grooming-output.ts
+  L  92 const GroomingOperationSchema
+  L 101 type GroomingOperation
+  L 102 type GroomingMemoryInput
+  L 103 type GroomingMemoryPatch
+  L 105 interface RejectedOperation
+  L 112 interface ParsedGroomingOutput
+  L 119 fn parseGroomingOutput(raw: string): ParsedGroomingOutput
+
+packages/core/src/grooming-prepass.ts
+  L  22 type PrepassFindingKind
+  L  28 interface PrepassFinding
+  L  38 interface PrepassResult
+  L  42 fn deterministicPrepass(bundle: MemoryEvidenceBundle): PrepassResult
+
+packages/core/src/grooming-redaction.ts
+  L 130 interface RedactionResult
+  L 142 fn redactSecrets(text: string): RedactionResult
+
+packages/core/src/grooming-schedule.ts
+  L  14 interface ScheduleSpec
+  L  48 fn nextScheduleFire(lastRunAt: Date, intervalDays: number, time: string): Date
+  L  88 fn isScheduleDue(now: Date, lastRunAt: Date | null, opts: ScheduleSpec): boolean
+  L 112 fn isIntakeSweepDue(now: Date, lastSweepAt: Date | null, intervalMinutes: number): boolean
+
+packages/core/src/grooming-source-vault.ts
+  L  27 interface GroomingVaultMemoryReader
+  L  71 fn createVaultGroomingMemorySource(reader: GroomingVaultMemoryReader): GroomingMemorySource
+
+packages/core/src/grooming-tick.ts
+  L  44 type GroomingTickSkipReason
+  L  46 type GroomingTickResult
+  L  50 interface GroomingTickOptions
+  L  67 fn runGroomingTick(options: GroomingTickOptions): Promise<GroomingTickResult>
+  L 141 type ScheduledGroomingSkipReason
+  L 143 type ScheduledGroomingResult
+  L 150 interface ScheduledGroomingOptions
+  L 184 fn runScheduledGrooming(options: ScheduledGroomingOptions): Promise<ScheduledGroomingResult>
+
+packages/core/src/grooming-trigger.ts
+  L  29 interface GroomingTriggerInputs
+  L  42 type GroomingTriggerDecision
+  L  56 fn evaluateGroomingTrigger(input: GroomingTriggerInputs): GroomingTriggerDecision
+  L  73 interface MaybeTriggerGroomingOptions
+  L  83 type MaybeTriggerGroomingResult
+  L  97 fn maybeTriggerGroomingAfterIntake(options: MaybeTriggerGroomingOptions): Promise<MaybeTriggerGroomingResult>
+
+packages/core/src/grooming-validate.ts
+  L  35 interface ValidationContext
+  L  41 type OperationOutcome
+  L  45 interface ValidatedOperation
+  L  77 fn validateOperations(operations: GroomingOperation[], context: ValidationContext): ValidatedOperation[]
+
+packages/core/src/grooming-worker.ts
+  L  28 interface RunCurationCaps
+  L  41 interface RunCurationOptions
+  L  67 fn runCuration(slice: EvidenceSlice, options: RunCurationOptions): Promise<CurationRun | null>
+
+packages/core/src/intake-config.ts
+  L  21 const INTAKE_ENABLED_KEY
+  L  26 const INTAKE_INTERVAL_MINUTES_KEY
+  L  35 const LAST_INTAKE_SWEEP_KEY
+  L  48 interface IntakeConfig
+  L  57 interface IntakeConfigPatch
+  L  63 const IntakeConfigPatchSchema
+  L  85 fn isIntakeEnabled(store: ConfigReader): boolean
+  L  96 fn setIntakeEnabled(store: ConfigWriter, enabled: boolean): void
+  L 106 fn readIntakeInterval(store: ConfigReader): IntakeConfig
+  L 122 fn writeIntakeInterval(store: ConfigWriter, patch: IntakeConfigPatch): void
+  L 139 fn readLastIntakeSweepAt(store: ConfigReader): Date | null
+  L 151 fn writeLastIntakeSweepAt(store: ConfigWriter, at: Date): void
+
+packages/core/src/intake-tick.ts
+  L  30 type IntakeTickSkipReason
+  L  32 type IntakeTickResult
+  L  36 interface IntakeTickOptions
+  L  60 fn runIntakeTick(options: IntakeTickOptions): Promise<IntakeTickResult>
+
+packages/core/src/intake/apply.ts
+  L  27 interface IntakeStoredMemory
+  L  40 interface IntakeApplyStore
+  L  53 interface ApplyIntakeDeps
+  L  81 type IntakeOutcome
+  L 100 const INTAKE_OPERATION_OF: Record<IntakeJudgment["action"], CuratorOperationT
+  L 119 fn applyIntakeJudgment(judgment: IntakeJudgment, deps: ApplyIntakeDeps): IntakeOutcome
+
+packages/core/src/intake/decision-log.ts
+  L  27 interface IntakeLogger
+  L  36 type LogErrorSink
+  L  57 fn openIntakeRun(logger: IntakeLogger | undefined, input: CreateIntakeRunInput, onError?: LogErrorSink): string | undefined
+  L  70 fn completeIntakeRun(logger: IntakeLogger | undefined, runId: string | undefined, input: CompleteIntakeRunInput, onError?: LogErrorSink): void
+  L  81 fn failIntakeRun(logger: IntakeLogger | undefined, runId: string | undefined, error: string, onError?: LogErrorSink): void
+  L 123 fn recordIntakeDecision(logger: IntakeLogger | undefined, runId: string | undefined, judgment: IntakeJudgment, outcome: IntakeOutcome, sourc…): void
+
+packages/core/src/intake/edit.ts
+  L  17 fn augmentBody(existing: string, addition: string): string
+  L  38 fn preservesOriginal(before: string, after: string): boolean
+
+packages/core/src/intake/intake.ts
+  L  25 interface IntakeInboxItemDeps
+  L  67 type IntakeResult
+  L  83 fn intakeInboxItem(pendingRelPath: string, deps: IntakeInboxItemDeps): Promise<IntakeResult>
+
+packages/core/src/intake/judge-step.ts
+  L  17 interface JudgeSubmissionInput
+  L  24 interface JudgeSubmissionDeps
+  L  28 interface JudgeSubmissionResult
+  L  35 fn judgeSubmission(input: JudgeSubmissionInput, deps: JudgeSubmissionDeps): Promise<JudgeSubmissionResult>
+
+packages/core/src/intake/judge.ts
+  L  85 const IntakeJudgmentSchema
+  L  93 type IntakeJudgment
+  L  95 interface ParsedIntakeJudgment
+  L 101 fn parseIntakeJudgment(raw: string): ParsedIntakeJudgment
+
+packages/core/src/intake/navigate.ts
+  L  16 interface IntakeTocEntry
+  L  23 interface IntakeCandidates
+  L  30 interface NavigateDeps
+  L  42 interface NavigateOptions
+  L  60 fn navigateInbox(submissionText: string, deps: NavigateDeps, options: NavigateOptions = {}): Promise<IntakeCandidates>
+
+packages/core/src/intake/sweep.ts
+  L  20 interface IntakeSweepDeps
+  L  35 interface SweepSummary
+  L  48 fn runIntakeSweep(deps: IntakeSweepDeps): Promise<SweepSummary>
+
+packages/core/src/llm-connection.ts
+  L  18 interface LlmConnection
+  L  26 interface LlmConnectionPatch
+  L  36 const LlmConnectionPatchSchema
+  L  43 interface LlmConnectionKeys
+  L  56 fn llmConnectionKeys(prefix: string): LlmConnectionKeys
+  L  67 interface LlmConnectionReader
+  L  73 interface LlmConnectionWriter
+  L  83 fn readLlmConnection(store: LlmConnectionReader, keys: LlmConnectionKeys): LlmConnection & { hasToken: boolean; isComplete: boolean }
+  L 107 fn writeLlmConnection(store: LlmConnectionWriter, keys: LlmConnectionKeys, patch: LlmConnectionPatch & { token?: string }): void
+  L 132 fn resolveLlmToken(store: { getSetting: (key: string) => string | null }, keys: LlmConnectionKeys): string | null
+
+packages/core/src/llm-providers.ts
+  L  25 interface LlmProvider
+  L  33 interface LlmProviderInput
+  L  40 interface LlmProviderPatch
+  L  50 const LlmProviderInputSchema
+  L  56 const LlmProviderPatchSchema
+  L  79 fn listProviderIds(store: ProviderReader): string[]
+  L 100 fn getProvider(store: ProviderReader, id: string): LlmProvider | null
+  L 112 fn listProviders(store: ProviderReader): LlmProvider[]
+  L 123 fn addProvider(store: ProviderStore, input: LlmProviderInput, options: { generateId?: () => string } = {}): LlmProvider
+  L 152 fn updateProvider(store: ProviderStore, id: string, patch: LlmProviderPatch): void
+  L 174 fn deleteProvider(store: ProviderStore, id: string): void
+  L 188 fn resolveProviderToken(store: ProviderReader, id: string): string | null
+
+packages/core/src/migrate-data-dir.ts
+  L  57 const RETIRED_FRONTMATTER_FIELDS
+  L  74 const RETIRED_CURATOR_NOTE_FIELDS
+  L  81 const FRONTMATTER_SWEEP_COMMIT_MESSAGE
+  L 151 interface RemovedSettingReport
+  L 157 interface LegacyArtifactReport
+  L 164 interface MigrateDataDirReport
+  L 177 interface MigrateDataDirOptions
+  L 323 fn checkDataDirMigration(options: { dataDir?: string } = {}): string[]
+  L 403 fn migrateDataDir(options: MigrateDataDirOptions = {}): MigrateDataDirReport
+  L 680 fn formatByteSize(bytes: number): string
+
+packages/core/src/primer.ts
+  L  20 const PRIMER_PATH
+  L  26 const PRIMER_MAX_BYTES
+  L  35 const DEFAULT_PRIMER
+  L  56 interface PrimerStore
+  L  69 const LEGACY_AWARENESS_PRIMER_KEY
+  L  70 const LEGACY_WORKING_STYLE_KEY
+  L  78 fn readPrimer(store: Pick<PrimerStore, "readPrimer">): string
+  L  92 fn setPrimer(store: Pick<PrimerStore, "writePrimer">, content: string): string
+  L 117 fn seedPrimer(store: PrimerStore & Pick<SettingsStore, "getSetting" | "deleteSetting">): void
+
+packages/core/src/schemas/common.ts
+  L  26 enum MemoryStatus
+  L  31 const MemoryStatusSchema
+  L  33 enum Confidence
+  L  38 const ConfidenceSchema
+  L  41 const IsoTimestampSchema
+  L  46 const IdSchema
+  L  49 const DEFAULT_AGENT_ID
+
+packages/core/src/schemas/handoff.ts
+  L  36 const StoreHandoffInputSchema
+  L  52 type StoreHandoffInput
+  L  54 const StoreHandoffOutputSchema
+  L  58 type StoreHandoffOutput
+  L  60 const ListHandoffsInputSchema
+  L  66 type ListHandoffsInput
+  L  68 const HandoffSummarySchema
+  L  79 type HandoffSummary
+  L  81 const ListHandoffsOutputSchema
+  L  84 type ListHandoffsOutput
+  L  86 const ClaimHandoffInputSchema
+  L  93 type ClaimHandoffInput
+  L  95 const ClaimHandoffOutputSchema
+  L 104 type ClaimHandoffOutput
+  L 106 const HANDOFF_REQUIRED_HEADINGS: readonly string[]
+
+packages/core/src/schemas/memory.ts
+  L  10 const CuratorNoteSchema
+  L  31 type CuratorNote
+  L  33 const MemorySchema
+  L  53 type Memory
+  L  57 const MemoryPatchSchema
+  L  64 type MemoryPatch
+  L  69 const MemoryInputSchema
+  L  79 type MemoryInput
+
+packages/core/src/secret-crypto.ts
+  L  37 fn resolveSecretKey(raw: string | undefined): Buffer
+  L  76 fn resolveOptionalSecretKey(raw: string | undefined): Buffer | null
+  L  80 interface LoadedSecretKey
+  L  91 interface FileIo
+  L 110 fn loadOrCreateSecretKeyFile(filePath: string, io: FileIo = fs): LoadedSecretKey
+  L 136 fn writeSecretKeyFile(filePath: string, rawKey: string | undefined, options: { force?: boolean; io?: FileIo } = {}): void
+  L 152 fn encryptSecret(plaintext: string, key: Buffer): string
+  L 170 fn decryptSecret(payload: string, key: Buffer): string
+
+packages/core/src/serial-scheduler.ts
+  L   8 interface SerialScheduler
+  L  24 interface SerialSchedulerOptions
+  L  30 fn createSerialScheduler(options: SerialSchedulerOptions): SerialScheduler
+
+packages/core/src/server-autoupdate-config.ts
+  L  20 const SERVER_AUTOUPDATE_ENABLED_KEY
+  L  25 const SERVER_AUTOUPDATE_CADENCE_KEY
+  L  30 const SERVER_AUTOUPDATE_LAST_RUN_KEY
+  L  33 const AUTOUPDATE_CADENCES
+  L  36 type AutoUpdateCadence
+  L  39 const DEFAULT_AUTOUPDATE_CADENCE: AutoUpdateCadence
+  L  55 fn isAutoUpdateCadence(value: string): value is AutoUpdateCadence
+  L  65 fn isAutoUpdateEnabled(store: ConfigReader): boolean
+  L  75 fn setAutoUpdateEnabled(store: ConfigWriter, enabled: boolean): void
+  L  84 fn readAutoUpdateCadence(store: ConfigReader): AutoUpdateCadence
+  L  95 fn setAutoUpdateCadence(store: ConfigWriter, cadence: string): void
+  L 109 fn readLastAutoUpdateAt(store: ConfigReader): Date | null
+  L 122 fn writeLastAutoUpdateAt(store: ConfigWriter, at: Date): void
+  L 142 fn isAutoUpdateDue(store: ConfigReader, now: Date): boolean
+
+packages/core/src/store/corpus-index.ts
+  L  41 interface CorpusIndexOptions
+  L  52 interface CorpusIndex
+  L  58 interface ReferenceHit
+  L  74 fn buildCorpusIndex(vault: Vault, options: CorpusIndexOptions): Promise<CorpusIndex>
+  L 137 interface SearchReferencesOptions
+  L 161 fn searchReferences(vault: Vault, embedder: Embedder, query: string, options: SearchReferencesOptions = {}): Promise<ReferenceHit[]>
+  L 223 interface RecallMemoriesDeps
+  L 229 interface RecallMemoriesOptions
+  L 247 fn recallMemories(deps: RecallMemoriesDeps, query: string, options: RecallMemoriesOptions = {}): Promise<Memory[]>
+
+packages/core/src/store/corpus/frontmatter.ts
+  L  19 const CorpusFrontmatterSchema
+  L  30 type CorpusFrontmatter
+  L  33 interface CorpusDocument
+  L  43 fn parseDocument(raw: string): CorpusDocument
+  L  61 fn serializeDocument(doc: CorpusDocument): string
+
+packages/core/src/store/corpus/inbox.ts
+  L  28 interface InboxDeps
+  L  41 interface InboxSubmissionHints
+  L  63 interface WriteInboxOptions
+  L  67 interface InboxItemRef
+  L  74 interface InboxItem
+  L 102 fn serializeInboxItem(item: InboxItem): string
+  L 128 fn parseInboxItem(raw: string): InboxItem
+  L 148 fn writeInbox(vault: Vault, text: string, options: WriteInboxOptions = {}): InboxItemRef
+  L 169 fn listInbox(vault: Vault): string[]
+  L 184 fn claimInboxItem(vault: Vault, relPath: string, deps: InboxDeps = {}): string | null
+  L 207 fn releaseStaleClaims(vault: Vault, opts: { olderThanMs: number; now: number }): string[]
+  L 226 fn completeInboxItem(vault: Vault, processingRelPath: string): void
+
+packages/core/src/store/corpus/link-integrity.ts
+  L  19 fn relinkVault(vault: Vault, from: string, to: string): string[]
+
+packages/core/src/store/corpus/vault-links.ts
+  L  21 interface VaultLinkIndex
+  L  30 interface VaultLinkIndexOptions
+  L  56 fn buildVaultLinkIndex(vault: Vault, options: VaultLinkIndexOptions = {}): VaultLinkIndex
+
+packages/core/src/store/corpus/vault.ts
+  L  16 interface VaultOptions
+  L  41 fn resolveVaultPath(options: VaultOptions = {}): string
+  L  49 interface Vault
+  L  76 fn createVault(options: VaultOptions = {}): Vault
+
+packages/core/src/store/corpus/wikilink.ts
+  L  19 interface Wikilink
+  L  37 fn parseWikilinks(markdown: string): Wikilink[]
+  L  62 fn renameWikilinkTarget(markdown: string, from: string, to: string): string
+
+packages/core/src/store/curation-types.ts
+  L  13 interface CreateCurationRunInput
+  L  25 interface CurationRun
+  L  44 interface RecordCurationOperationInput
+  L  57 interface CurationOperation
+  L  72 interface ListCurationRunsInput
+  L  79 interface CompleteCurationRunInput
+  L  85 interface FailCurationRunInput
+  L  90 interface CurationStore
+
+packages/core/src/store/git/git-history.ts
+  L  16 class GitHashError
+  L  22 fn assertCommitHash(hash: string): string
+  L  40 interface FileCommit
+  L  53 interface GitHistoryFileDiffOptions
+  L  63 interface VaultCommit
+  L  77 interface CommitDiffFile
+  L  91 interface CommitDiff
+  L  98 interface GitHistory
+  L 142 fn createGitHistory(opts: { cwd: string }): GitHistory
+
+packages/core/src/store/git/git-ops.ts
+  L  14 interface GitOps
+  L  29 fn createGitOps(opts: { cwd: string }): GitOps
+
+packages/core/src/store/git/sync-git-ops.ts
+  L  16 interface GitPushAuth
+  L  27 interface SyncGitOps
+  L  73 fn createSyncGitOps(opts: { cwd: string; /** * Exec-capable dir for the transient GIT_ASKPASS helper used by `push` — pass * the data di…): SyncGitOps
+  L 241 fn cloneVaultBackup(opts: { remoteUrl: string; branch: string; token: string; dest: string; /** * Exec-capable dir for the transient GIT…): void
+
+packages/core/src/store/handoff-types.ts
+  L  17 interface StoreHandoffContext
+  L  27 interface ListHandoffsContext
+  L  31 class HandoffNotFoundError
+  L  38 class HandoffAlreadyClaimedError
+  L  49 interface ClaimedBy
+  L  62 interface HandoffDetail
+  L  77 interface HandoffStore
+
+packages/core/src/store/index/caching-embedder.ts
+  L  40 fn createCachingEmbedder(inner: Embedder): Embedder
+
+packages/core/src/store/index/embedding-cache.ts
+  L  28 interface EmbeddingCacheOptions
+  L  36 interface CachedChunkVector
+  L  49 interface EmbeddingCache
+  L  67 fn contentSha(text: string): string
+  L  71 fn createEmbeddingCache(options: EmbeddingCacheOptions): EmbeddingCache
+  L 141 fn embedChunksWithCache(cache: EmbeddingCache, embedder: Embedder, relPath: string, content: string, chunkTexts: string[]): Promise<number[][]>
+
+packages/core/src/store/index/hybrid-index.ts
+  L  14 interface Embedder
+  L  38 fn createHashEmbedder(dimensions = 256): Embedder
+  L  57 interface HybridHit
+  L  62 interface HybridIndex
+  L  84 fn buildHybridIndex(documents: { id: string; text: string; vector?: number[] }[], embedder: Embedder, options: { rrfK?: number } = {}): Promise<HybridIndex>
+
+packages/core/src/store/index/keyword-index.ts
+  L  14 interface KeywordHit
+  L  19 interface KeywordIndex
+  L  30 fn buildKeywordIndex(documents: { id: string; text: string }[]): KeywordIndex
+
+packages/core/src/store/index/link-graph.ts
+  L  10 interface LinkGraph
+  L  19 interface LinkGraphOptions
+  L  30 fn buildLinkGraph(documents: { id: string; body: string }[], options: LinkGraphOptions = {}): LinkGraph
+
+packages/core/src/store/index/llama-embedder.ts
+  L  17 interface LlamaEmbedderOptions
+  L  42 interface EmbeddingModel
+  L  60 fn truncateToTokenLimit(text: string, model: EmbeddingModel): string
+  L  67 fn createLlamaEmbedder(options: LlamaEmbedderOptions): Embedder
+
+packages/core/src/store/index/recall.ts
+  L  14 interface RecalledDoc
+  L  21 interface RecallDeps
+  L  26 interface RecallOptions
+  L  41 fn recallFromIndex(deps: RecallDeps, query: string, options: RecallOptions = {}): Promise<RecalledDoc[]>
+
+packages/core/src/store/index/reference-chunker.ts
+  L  23 interface ReferenceChunk
+  L  34 interface ChunkOptions
+  L  41 const DEFAULT_MAX_CHUNK_CHARS
+  L  42 const DEFAULT_CHUNK_OVERLAP_CHARS
+  L  90 fn chunkReference(markdown: string, options: ChunkOptions = {}): ReferenceChunk[]
+
+packages/core/src/store/index/reference-section.ts
+  L  40 fn extractRelevantSection(markdown: string, query: string): string
+
+packages/core/src/store/index/resolve-embedder.ts
+  L  20 interface ResolveEmbedderOptions
+  L  25 fn resolveEmbedder(options: ResolveEmbedderOptions): Embedder
+
+packages/core/src/store/index/vector-index.ts
+  L   7 interface VectorHit
+  L  12 interface VectorIndex
+  L  18 fn cosineSimilarity(a: number[], b: number[]): number
+  L  30 fn buildVectorIndex(entries: { id: string; vector: number[] }[]): VectorIndex
+
+packages/core/src/store/intake-types.ts
+  L  16 interface CreateIntakeRunInput
+  L  21 interface IntakeRun
+  L  40 interface RecordIntakeOperationInput
+  L  55 interface IntakeOperation
+  L  66 interface ListIntakeRunsInput
+  L  73 interface CompleteIntakeRunInput
+  L  81 interface FailIntakeRunInput
+  L  86 interface IntakeStore
+
+packages/core/src/store/librarian-store.ts
+  L  59 fn resolveDataDir(dataDir?: string): string
+  L  63 interface LibrarianStoreOptions
+  L  73 interface LibrarianStore
+  L 174 interface VaultActivityEntry
+  L 179 interface AddendumRecord
+  L 187 interface RollbackAddendumResult
+  L 198 fn addendumPath(job: CuratorConsumer): string
+  L 203 interface IntakeInboxOptions
+  L 224 fn createLibrarianStore(options: LibrarianStoreOptions = {}): LibrarianStore
+
+packages/core/src/store/markdown/handoff-doc.ts
+  L  40 fn serializeHandoffDocument(handoff: HandoffDetail): string
+  L  59 fn parseHandoffDocument(raw: string): HandoffDetail
+
+packages/core/src/store/markdown/markdown-handoff-store.ts
+  L  28 interface MarkdownHandoffStoreDeps
+  L  43 fn createMarkdownHandoffStore(deps: MarkdownHandoffStoreDeps): HandoffStore
+
+packages/core/src/store/markdown/markdown-memory-store.ts
+  L  30 interface MarkdownMemoryStoreDeps
+  L  86 fn createMarkdownMemoryStore(deps: MarkdownMemoryStoreDeps): MemoryStore
+
+packages/core/src/store/markdown/memory-doc.ts
+  L  50 fn serializeMemoryDocument(memory: Memory): string
+  L  73 fn parseMemoryDocument(raw: string): Memory
+
+packages/core/src/store/memory-context.ts
+  L   9 fn uniqueById(memories: Memory[]): Memory[]
+  L  21 fn formatContextPackage({ identity, relationship, privateMemories, relevant, }: { identity: Memory[]; relationship: Memory[]; privateMemorie…): string
+
+packages/core/src/store/memory-patch.ts
+  L  21 fn cleanPatch(patch: Record<string, unknown> = {}): Record<string, unknown>
+
+packages/core/src/store/memory-routing.ts
+  L  14 interface MemoryWriteVerdict
+  L  26 fn routeMemoryWrite(normalizedStatus: string, options: Record<string, unknown> = {}): MemoryWriteVerdict
+
+packages/core/src/store/memory-tokenize.ts
+  L   9 fn tokenize(text: string): string[]
+
+packages/core/src/store/memory-types.ts
+  L  25 interface MemoryFlag
+  L  31 interface Memory
+  L  56 interface MemoryStore
+
+packages/core/src/store/merge-memory.ts
+  L  32 type MergeMemoryStore
+  L  34 interface MergeMemoryRequest
+  L  54 fn mergeMemory(store: MergeMemoryStore, request: MergeMemoryRequest): string
+
+packages/core/src/store/settings-types.ts
+  L   9 interface SettingMeta
+  L  15 interface SettingsStore
+
+packages/core/src/store/sidecar/curation-store.ts
+  L  41 interface JsonCurationStoreDeps
+  L  66 fn createJsonCurationStore(deps: JsonCurationStoreDeps): CurationStore
+
+packages/core/src/store/sidecar/intake-store.ts
+  L  33 interface JsonIntakeStoreDeps
+  L  41 const INTAKE_RUNS_FILE
+  L  44 const LEGACY_INTAKE_RUNS_FILE
+  L  54 fn resolveIntakeRunsPath(dataDir: string): string
+  L  69 fn createJsonIntakeStore(deps: JsonIntakeStoreDeps): IntakeStore
+
+packages/core/src/store/sidecar/settings-store.ts
+  L  19 interface JsonSettingsStoreDeps
+  L  26 fn createJsonSettingsStore(deps: JsonSettingsStoreDeps): SettingsStore
+
+packages/core/src/store/split-memory.ts
+  L  26 interface SplitMemoryStore
+  L  35 interface SplitReplacement
+  L  40 interface SplitMemoryRequest
+  L  60 fn splitMemory(store: SplitMemoryStore, request: SplitMemoryRequest): string[]
+
+packages/core/src/store/vault-files.ts
+  L  36 type VaultFileKind
+  L  38 interface VaultTreeNode
+  L  50 interface VaultFileRead
+  L  65 interface VaultFileStore
+  L 118 interface VaultFileStoreDeps
+  L 135 class VaultPathError
+  L 138 class VaultValidationError
+  L 147 class VaultWriteConflictError
+  L 150 class VaultFileNotFoundError
+  L 153 class VaultFileExistsError
+  L 190 fn assertVaultFilePath(relPath: string): string
+  L 253 fn vaultFileKind(relPath: string): VaultFileKind
+  L 287 fn validateVaultFile(relPath: string, raw: string): string[]
+  L 336 fn createVaultFileStore(deps: VaultFileStoreDeps): VaultFileStore
+
+packages/core/src/store/vault-restore.ts
+  L  29 class VaultRestoreInProgressError
+  L  32 class CurationRunInFlightError
+  L  35 class VaultRestoreUnknownCommitError
+  L  38 class VaultRestoreError
+  L  40 interface VaultRestoreResult
+  L  52 interface VaultRestoreDeps
+  L  62 interface VaultRestoreOptions
+  L  77 fn preRestoreTagName(now: Date): string
+  L  81 fn restoreVaultToCommit(deps: VaultRestoreDeps, hash: string, options: VaultRestoreOptions = {}): Promise<VaultRestoreResult>
+  L 162 type VaultCommitSource
+  L 164 fn classifyVaultCommit(subject: string): VaultCommitSource
+
+packages/core/src/transcript-buffer.ts
+  L  17 const TRANSCRIPTS_DIR
+  L  28 fn sanitizeConvId(convId: string): string
+  L  34 fn transcriptsDir(dataDir: string): string
+  L  39 fn transcriptBufferPath(dataDir: string, convId: string): string
+  L  49 fn transcriptProcessingPath(dataDir: string, convId: string): string
+  L  60 fn endedMarkerPath(dataDir: string, convId: string): string
+
+packages/core/src/transcript-extract.ts
+  L  23 interface ExtractTranscriptFactsDeps
+  L  72 fn parseExtractedFacts(raw: string): string[]
+  L  96 fn extractTranscriptFacts(bufferText: string, deps: ExtractTranscriptFactsDeps): Promise<string[]>
+
+packages/core/src/transcript-sweep.ts
+  L  60 const DEFAULT_TRANSCRIPT_IDLE_MS
+  L  62 const DEFAULT_TRANSCRIPT_MAX_BYTES
+  L  76 const DEFAULT_TRANSCRIPT_REAPER_TTL_MS
+  L  78 interface TranscriptSweepOptions
+  L  99 interface TranscriptSweepSummary
+  L 120 fn runTranscriptSweepTick(options: TranscriptSweepOptions & { warn?: Warn }): Promise<TranscriptSweepSummary>
+
+## packages/core/vitest.config.ts
+
+packages/core/vitest.config.ts
+  L   3 export default
+
+## packages/installer-cli
+
+packages/installer-cli/src/archive.ts
+  L  38 fn extractAdapterSubtree(tarball: string, work: string, subPath: string): Promise<string>
+
+packages/installer-cli/src/commands/install.ts
+  L  24 interface InstallDeps
+  L  36 interface InstallOutcome
+  L  44 fn runInstall(named: string[], deps: InstallDeps): Promise<InstallOutcome>
+
+packages/installer-cli/src/commands/shared.ts
+  L   8 fn toHarnessConfig(cfg: LibrarianConfig): HarnessConfig
+  L  16 fn resolveNamed(named: string[]): { harnesses: HarnessModule[]; unknown: string[]; }
+  L  34 fn messageOf(error: unknown): string
+
+packages/installer-cli/src/commands/uninstall.ts
+  L  16 interface UninstallDeps
+  L  22 interface UninstallOutcome
+  L  29 fn runUninstall(named: string[], deps: UninstallDeps): Promise<UninstallOutcome>
+
+packages/installer-cli/src/commands/update.ts
+  L  13 interface UpdateDeps
+  L  17 interface UpdateOutcome
+  L  24 fn runUpdate(named: string[], deps: UpdateDeps): Promise<UpdateOutcome>
+
+packages/installer-cli/src/config.ts
+  L  13 interface LibrarianConfig
+  L  23 interface RedactedConfig
+  L  31 fn deriveServerUrl(mcpUrl: string): string
+  L  41 fn readConfig(home?: string): LibrarianConfig | null
+  L  52 fn redact(config: LibrarianConfig): RedactedConfig
+  L  61 fn formatConfig(config: RedactedConfig): string
+  L  69 interface SetConfigInput
+  L  81 fn setConfig(input: SetConfigInput, options: { home?: string | undefined; shell?: Shell | undefined } = {}): LibrarianConfig
+
+packages/installer-cli/src/doctor.ts
+  L  17 interface ProbeResult
+  L  33 type ServerProbe
+  L  58 fn setServerProbe(next: ServerProbe): void
+  L  63 fn resetServerProbe(): void
+  L  71 fn doctor(home?: string): Promise<string>
+
+packages/installer-cli/src/env.ts
+  L  24 interface EnvValues
+  L  29 type Shell
+  L  47 fn detectShell(override?: string, env: NodeJS.ProcessEnv = process.env): Shell
+  L  65 fn writeEnvFile(values: EnvValues, home?: string): void
+  L  81 fn readEnvFile(home?: string): EnvValues | null
+  L 106 fn applyShellBlock(shell: Shell, values: EnvValues, home?: string): string
+  L 117 fn removeShellBlock(shell: Shell, home?: string): void
+
+packages/installer-cli/src/exec.ts
+  L  20 interface RunResult
+  L  28 interface RunOptions
+  L  43 interface Runner
+  L 100 fn run(cmd: string, args: readonly string[], opts?: RunOptions): Promise<RunResult>
+  L 105 fn which(cmd: string): Promise<string | null>
+  L 110 fn setRunner(runner: Runner): Runner
+  L 117 fn resetRunner(): void
+
+packages/installer-cli/src/harnesses/claude.ts
+  L  50 const claude: HarnessModule
+
+packages/installer-cli/src/harnesses/cli.ts
+  L  12 const HARNESS_CLI: Record<HarnessId, string | null>
+
+packages/installer-cli/src/harnesses/codex.ts
+  L  68 const CODEX_CAPTURE_PINNED_REF
+  L 161 type CaptureFetcher
+  L 188 fn setCodexCaptureFetcher(next: CaptureFetcher): void
+  L 193 fn resetCodexCaptureFetcher(): void
+  L 319 const codex: HarnessModule
+
+packages/installer-cli/src/harnesses/hermes.ts
+  L  37 const PINNED_REF
+  L  46 type AdapterFetcher
+  L  74 fn setAdapterFetcher(next: AdapterFetcher): void
+  L  79 fn resetAdapterFetcher(): void
+  L 151 const hermes: HarnessModule
+
+packages/installer-cli/src/harnesses/index.ts
+  L  16 const registry: Record<HarnessId, HarnessModule>
+  L  25 const HARNESS_IDS: readonly HarnessId[]
+  L  28 const allHarnesses: readonly HarnessModule[]
+  L  31 fn isHarnessId(id: string): id is HarnessId
+
+packages/installer-cli/src/harnesses/opencode.ts
+  L  56 const OPENCODE_CAPTURE_PINNED_REF
+  L 141 type CaptureFetcher
+  L 168 fn setOpencodeCaptureFetcher(next: CaptureFetcher): void
+  L 173 fn resetOpencodeCaptureFetcher(): void
+  L 224 const opencode: HarnessModule
+
+packages/installer-cli/src/harnesses/pi.ts
+  L  40 const pi: HarnessModule
+
+packages/installer-cli/src/harnesses/types.ts
+  L  11 type HarnessId
+  L  14 interface HarnessConfig
+  L  24 interface DetectResult
+  L  32 interface HarnessModule
+  L  62 class NotImplemented
+
+packages/installer-cli/src/machine.ts
+  L  22 fn machineId(home?: string): string
+  L  37 fn hostname(): string
+
+packages/installer-cli/src/parse-args.ts
+  L   8 type FlagValue
+  L   9 type FlagMap
+  L  11 interface ParsedArgs
+  L  16 fn parseArgs(args: string[]): ParsedArgs
+  L  52 fn flagString(value: FlagValue | undefined): string | undefined
+  L  57 fn flagBool(value: FlagValue | undefined): boolean
+
+packages/installer-cli/src/paths.ts
+  L  20 fn setHomeOverride(home: string | undefined): void
+  L  25 fn resetHomeOverride(): void
+  L  33 fn homeDir(home?: string): string
+  L  38 fn librarianDir(home?: string): string
+  L  43 fn envFilePath(home?: string): string
+  L  48 fn machineIdPath(home?: string): string
+  L  53 fn fishConfPath(home?: string): string
+  L  58 fn bashRcPath(home?: string): string
+  L  63 fn zshRcPath(home?: string): string
+  L  68 fn codexConfigPath(home?: string): string
+  L  73 fn codexHooksPath(home?: string): string
+  L  83 fn codexCaptureDir(home?: string): string
+  L  88 fn opencodeConfigPath(home?: string): string
+  L  98 fn opencodeCaptureDir(home?: string): string
+  L 103 fn hermesHomeDir(home?: string): string
+  L 108 fn hermesPluginDir(home?: string): string
+  L 113 fn hermesConfigPath(home?: string): string
+
+packages/installer-cli/src/prompt.ts
+  L  19 interface PromptTextOptions
+  L  31 type PromptFn
+  L  33 interface Prompter
+  L  46 interface HarnessChoice
+  L  51 interface PrompterOptions
+  L  66 class MissingValueError
+  L  74 fn createPrompter(options: PrompterOptions = {}): Prompter
+  L 141 fn resolveSelection(answer: string, available: HarnessChoice[]): string[]
+
+packages/installer-cli/src/runtime.ts
+  L  39 interface CliResult
+  L  45 interface RuntimeOptions
+  L  83 fn runCli(argv: string[], options: RuntimeOptions = {}): Promise<CliResult>
+  L 467 fn usage(): string
+
+packages/installer-cli/src/semver.ts
+  L  42 fn compareVersions(a: string, b: string): number
+  L  93 fn isBehind(installed: string, latest: string): boolean
+
+packages/installer-cli/src/server/admin.ts
+  L  33 const ADMIN_VERBS
+  L  35 type AdminVerb
+  L  38 class AdminError
+  L  45 interface AdminOptions
+  L  57 interface AdminResult
+  L 108 fn runAdmin(argv: readonly string[], options: AdminOptions = {}): Promise<AdminResult>
+
+packages/installer-cli/src/server/autoupdate.ts
+  L  74 const AUTOUPDATE_SERVICE_NAME
+  L  77 const AUTOUPDATE_TIMER_NAME
+  L  83 const CRON_MARKER
+  L  91 const UNIT_DESCRIPTION_MARKER
+  L 100 fn servicePath(): string
+  L 105 fn timerPath(): string
+  L 110 class AutoUpdateError
+  L 117 interface AutoUpdateResult
+  L 122 interface AutoUpdateOptions
+  L 131 interface EnableOptions
+  L 136 interface RunOptions
+  L 155 interface ServiceUnitInput
+  L 167 fn generateServiceUnit(input: ServiceUnitInput): string
+  L 205 fn generateTimerUnit(): string
+  L 232 fn cronLine(librarianPath: string): string
+  L 275 const MACOS_NOTICE
+  L 327 interface RunningConfig
+  L 340 fn readRunningConfig(): Promise<RunningConfig | null>
+  L 370 fn writeRunningConfig(input: { enabled?: boolean; cadence?: AutoUpdateCadence; }): Promise<boolean>
+  L 391 fn stampRunInServer(): Promise<boolean>
+  L 462 fn enableAutoUpdate(options: EnableOptions = {}): Promise<AutoUpdateResult>
+  L 538 fn disableAutoUpdate(options: AutoUpdateOptions = {}): Promise<AutoUpdateResult>
+  L 571 fn uninstallAutoUpdate(options: AutoUpdateOptions = {}): Promise<AutoUpdateResult>
+  L 697 fn autoUpdateStatus(options: AutoUpdateOptions = {}): Promise<AutoUpdateResult>
+  L 777 fn autoUpdateLockPath(options: { home?: string | undefined; dir?: string | undefined; }): string
+  L 888 fn runAutoUpdate(options: RunOptions = {}): Promise<AutoUpdateResult>
+
+packages/installer-cli/src/server/boot.ts
+  L  38 const UNIT_NAME
+  L  44 fn unitPath(): string
+  L  51 interface BootOptions
+  L  57 class BootError
+  L  64 interface BootResult
+  L  70 interface UnitInput
+  L  83 fn generateUnit(input: UnitInput): string
+  L 117 const MACOS_NOTICE
+  L 162 fn enableBoot(options: BootOptions = {}): Promise<BootResult>
+  L 199 fn disableBoot(options: BootOptions = {}): Promise<BootResult>
+
+packages/installer-cli/src/server/deploy-state.ts
+  L  25 interface DeployState
+  L  49 fn deployStatePath(dir: string): string
+  L  60 fn writeDeployState(dir: string, state: DeployState): void
+  L  82 fn readDeployState(dir: string): DeployState | null
+
+packages/installer-cli/src/server/docker.ts
+  L  39 interface StreamHandlers
+  L  52 interface Streamer
+  L 138 fn run(cmd: string, args: readonly string[], opts?: RunOptions): Promise<RunResult>
+  L 143 fn which(cmd: string): Promise<string | null>
+  L 152 fn stream(cmd: string, args: readonly string[], handlers: StreamHandlers, opts?: RunOptions): Promise<number | null>
+  L 162 fn setRunner(runner: Runner): Runner
+  L 169 fn resetRunner(): void
+  L 174 fn setStreamer(streamer: Streamer): Streamer
+  L 181 fn resetStreamer(): void
+  L 194 interface InteractiveRunner
+  L 215 fn runInteractive(cmd: string, args: readonly string[], opts?: RunOptions): Promise<number | null>
+  L 224 fn setInteractiveRunner(runner: InteractiveRunner): InteractiveRunner
+  L 231 fn resetInteractiveRunner(): void
+
+packages/installer-cli/src/server/down.ts
+  L  22 interface DownOptions
+  L  28 class DownError
+  L  35 interface DownResult
+  L  50 fn runDown(options: DownOptions = {}): Promise<DownResult>
+
+packages/installer-cli/src/server/index.ts
+  L  14 const SERVER_SUBCOMMANDS
+  L  26 type ServerSubcommand
+  L  29 fn serverUsage(): string
+  L  52 fn isServerSubcommand(name: string): name is ServerSubcommand
+
+packages/installer-cli/src/server/logs.ts
+  L  37 type LogsService
+  L  41 interface LogsOptions
+  L  58 class LogsError
+  L  65 interface LogsResult
+  L 175 fn runLogs(options: LogsOptions = {}): Promise<LogsResult>
+
+packages/installer-cli/src/server/preflight.ts
+  L  20 class PreflightError
+  L  27 interface PreflightOptions
+  L  60 fn preflight(options: PreflightOptions = {}): Promise<void>
+
+packages/installer-cli/src/server/redact.ts
+  L  18 fn redactSecrets(text: string): string
+
+packages/installer-cli/src/server/status.ts
+  L  28 interface ServerStatusOptions
+  L  37 interface ServerStatusResult
+  L  80 fn serverStatus(options: ServerStatusOptions = {}): Promise<ServerStatusResult>
+
+packages/installer-cli/src/server/up.ts
+  L  65 const REPO_URL
+  L  68 const CONTAINER_NAME
+  L  71 const DEFAULT_DATA_VOLUME
+  L  74 const LOCALHOST
+  L  77 const ALL_INTERFACES
+  L  80 const SAVE_KEY_WARNING
+  L  88 const DEPLOY_ENV_FILE
+  L  91 fn deployEnvFilePath(deployDir: string): string
+  L  98 type Sleep
+  L 105 fn setSleep(next: Sleep): void
+  L 110 fn resetSleep(): void
+  L 117 type TokenMinter
+  L 124 fn setTokenMinter(next: TokenMinter): void
+  L 129 fn resetTokenMinter(): void
+  L 138 fn mintAgentToken(): string
+  L 150 type SecretKeyMinter
+  L 157 fn setSecretKeyMinter(next: SecretKeyMinter): void
+  L 162 fn resetSecretKeyMinter(): void
+  L 171 fn mintSecretKey(): string
+  L 177 interface UpOptions
+  L 215 interface UpDeps
+  L 238 class UpError
+  L 247 interface RunArgsInput
+  L 280 fn buildRunArgs(input: RunArgsInput): string[]
+  L 320 fn dirOwner(dir: string): string
+  L 326 interface DeployEnvInput
+  L 358 fn writeDeployEnvFile(deployDir: string, input: DeployEnvInput): string
+  L 393 fn readDeployEnvFile(deployDir: string): Record<string, string>
+  L 413 interface UpResult
+  L 424 fn runUp(options: UpOptions, deps: UpDeps): Promise<UpResult>
+  L 761 interface HealthWaitOptions
+  L 779 fn waitForHealthy(options: HealthWaitOptions): Promise<void>
+  L 976 fn checkoutRef(dir: string, ref: string): Promise<void>
+
+packages/installer-cli/src/server/update.ts
+  L  79 interface UpdateOptions
+  L  99 class UpdateError
+  L 106 interface UpdateResult
+  L 118 fn runUpdate(options: UpdateOptions = {}): Promise<UpdateResult>
+
+packages/installer-cli/src/status.ts
+  L  31 type LatestFetcher
+  L  58 fn setLatestFetcher(next: LatestFetcher): void
+  L  63 fn resetLatestFetcher(): void
+  L  68 fn fetchLatestVersion()
+  L  83 fn status(home?: string): Promise<string>
+
+packages/installer-cli/src/version.ts
+  L  11 fn cliVersion(): string
+
+## packages/installer-cli/tests/helpers.ts
+
+packages/installer-cli/tests/helpers.ts
+  L  16 fn withTempHome(fn: (home: string) => T | Promise<T>): Promise<T>
+  L  34 fn useOfflineCodexCapture(): () => void
+  L  73 fn useOfflineOpencodeCapture(): () => void
+  L  86 interface RunCall
+  L  97 class FakeRunner { withWhich, onRun, withFallback, run, which, ran }
+  L 145 interface StreamCall
+  L 158 class FakeStreamer { withStdout, withStderr, withExit, stream }
+
+## packages/installer-cli/tests/prompter.ts
+
+packages/installer-cli/tests/prompter.ts
+  L  10 interface FakePrompterScript
+  L  17 class FakePrompter { selectHarnesses, promptText, close }
+
+## packages/installer-cli/vitest.config.ts
+
+packages/installer-cli/vitest.config.ts
+  L   3 export default
+
+## packages/intake-eval
+
+packages/intake-eval/src/baseline.ts
+  L  13 const BASELINE_METRICS
+  L  21 type BaselineMetric
+  L  27 const BaselineSchema
+  L  35 type Baseline
+  L  37 interface Regression
+  L  44 interface GateResult
+  L  51 const DEFAULT_TOLERANCE
+  L  53 fn baselineFromReport(report: EvalReport): Baseline
+  L  63 fn compareToBaseline(report: EvalReport, baseline: Baseline, tolerance: number = DEFAULT_TOLERANCE): GateResult
+
+packages/intake-eval/src/cli/run-command.ts
+  L  21 const ENV_ENDPOINT
+  L  22 const ENV_TOKEN
+  L  24 interface RunCommandFlags
+  L  35 interface RunCommandDeps
+  L  40 interface RunCommandResult
+  L  47 fn parseRunFlags(args: string[]): RunCommandFlags
+  L 102 fn runEvalCommand(args: string[], deps: RunCommandDeps = {}): Promise<RunCommandResult>
+
+packages/intake-eval/src/fake-llm.ts
+  L  13 interface ScriptedJudgment
+  L  26 fn scriptedLlmClient(script: ScriptedJudgment[], options: { rawByMatch?: Record<string, string> } = {}): LlmClient
+
+packages/intake-eval/src/fixture.ts
+  L  26 const INTAKE_SCENARIOS
+  L  27 type IntakeScenario
+  L  30 const JUDGE_ACTIONS
+  L  32 const ROUTING_DECISIONS
+  L  55 type IntakeCorpusDoc
+  L  83 const IntakeFixtureEntrySchema
+  L 121 type IntakeFixtureEntry
+  L 123 const IntakeFixtureFileSchema
+  L 124 type IntakeFixtureFile
+
+packages/intake-eval/src/index.ts
+  L  57 fn loadSeedFixture(): IntakeFixtureEntry[]
+
+packages/intake-eval/src/metrics.ts
+  L  19 interface RoutedPlan
+  L  24 interface SampleOutcome
+  L  30 interface SampleResult
+  L  66 fn scoreSample(entry: IntakeFixtureEntry, plan: RoutedPlan | null, parseError?: string): SampleResult
+  L 118 interface ScenarioBreakdown
+  L 124 interface EvalReport
+  L 153 fn summarize(samples: SampleResult[]): EvalReport
+
+packages/intake-eval/src/run.ts
+  L  30 interface RunIntakeEvalOptions
+  L 123 fn runIntakeEval(options: RunIntakeEvalOptions): Promise<EvalReport>
+
+## packages/intake-eval/vitest.config.ts
+
+packages/intake-eval/vitest.config.ts
+  L   3 export default
+
+## packages/mcp-server
+
+packages/mcp-server/src/github-release.ts
+  L  13 interface LatestRelease
+  L  21 type LatestReleaseStatus
+  L 121 fn getLatestRelease(): Promise<LatestReleaseStatus>
+  L 131 fn __resetLatestReleaseCacheForTests(): void
+
+packages/mcp-server/src/http/auth.ts
+  L  11 type AuthSurface
+  L  13 interface AuthConfig
+  L  44 interface AuthResult
+  L  64 fn authenticateMcp(req: IncomingMessage, config: AuthConfig, surface: AuthSurface = "public"): AuthResult | null
+  L 129 fn resolveAllowNoAuth(opts: { allowNoAuthEnv?: string | undefined; host: string; agentToken: string; agentTokenMap: Map<string, string>; }): boolean
+  L 140 fn isAllowedOrigin(req: IncomingMessage, config: AuthConfig): boolean
+  L 153 fn timingSafeEqual(a: string, b: string): boolean
+  L 160 fn parseCsv(value: string): string[]
+  L 167 class AgentTokensError
+  L 174 fn parseAgentTokenMap(value: string): Map<string, string>
+
+packages/mcp-server/src/http/routes.ts
+  L  37 type RouteSurface
+  L  39 interface RouteDeps
+  L  53 fn createRouteHandler(deps: RouteDeps): (req: IncomingMessage, res: ServerResponse) => Promise<void>
+
+packages/mcp-server/src/http/server.ts
+  L  14 interface HttpServerOptions
+  L  28 fn createHttpServer(options: HttpServerOptions): http.Server
+
+packages/mcp-server/src/http/transcript-intake.ts
+  L  69 const TRANSCRIPT_HARD_MAX_BYTES
+  L  93 type TranscriptTurn
+  L 102 type TranscriptIntakePayload
+  L 105 interface TranscriptIntakeResult
+  L 154 fn handleTranscriptIntake(store: LibrarianStore, raw: unknown): TranscriptIntakeResult
+
+packages/mcp-server/src/intake-config.ts
+  L  15 fn legacyIntakeEnvValue(): string | undefined
+  L  24 fn isLegacyIntakeEnvSet(): boolean
+
+packages/mcp-server/src/logging.ts
+  L  79 const logger
+  L  81 fn createLogger(bindings: Record<string, unknown>): pino.Logger
+
+packages/mcp-server/src/mcp/dispatch.ts
+  L  16 fn dispatchMcp(store: LibrarianStore, method: string, params: Record<string, unknown> = {}, context: { role?: ToolContext["role"]; …): Promise<unknown>
+
+packages/mcp-server/src/mcp/result.ts
+  L   7 fn textResult(text: string): McpTextResult
+
+packages/mcp-server/src/mcp/rpc.ts
+  L  28 fn handleMcpMessage(store: LibrarianStore, message: JsonRpcMessage, context: DispatchContext = {}): Promise<JsonRpcResponse | null>
+  L  46 fn handleMcpPayload(store: LibrarianStore, payload: JsonRpcMessage | JsonRpcMessage[], context: DispatchContext = {}): Promise<JsonRpcResponse | JsonRpcResponse[] | null>
+
+packages/mcp-server/src/mcp/tool.ts
+  L   9 interface ToolContext
+  L  14 interface McpTextContent
+  L  19 interface McpTextResult
+  L  23 type ToolHandler
+  L  29 interface ToolDefinition
+
+packages/mcp-server/src/mcp/tools/claim-handoff.ts
+  L  16 const default: ToolDefinition
+
+packages/mcp-server/src/mcp/tools/flag-memory.ts
+  L  10 const default: ToolDefinition
+
+packages/mcp-server/src/mcp/tools/index.ts
+  L  14 const tools: ToolDefinition[]
+  L  24 const toolsByName: Map<string, ToolDefinition>
+
+packages/mcp-server/src/mcp/tools/list-handoffs.ts
+  L  11 const default: ToolDefinition
+
+packages/mcp-server/src/mcp/tools/recall.ts
+  L   6 const default: ToolDefinition
+
+packages/mcp-server/src/mcp/tools/remember.ts
+  L  20 const default: ToolDefinition
+
+packages/mcp-server/src/mcp/tools/schemas.ts
+  L  13 fn memoryInputSchema(): Record<string, unknown>
+
+packages/mcp-server/src/mcp/tools/search-references.ts
+  L   9 const default: ToolDefinition
+
+packages/mcp-server/src/mcp/tools/store-handoff.ts
+  L  12 const default: ToolDefinition
+
+packages/mcp-server/src/mcp/visibility.ts
+  L  22 fn scopeAgentArgs(args: Record<string, unknown> = {}, context: ToolContext): Record<string, unknown>
+  L  46 fn visibleResourceMemories(store: LibrarianStore, context: ToolContext): T[]
+
+packages/mcp-server/src/trpc/activity.ts
+  L  28 const RESTORE_CONFIRMATION_PHRASE
+  L  64 const activityRouter
+
+packages/mcp-server/src/trpc/addendum.ts
+  L  39 const addendumRouter
+
+packages/mcp-server/src/trpc/auth.ts
+  L  30 const authRouter
+
+packages/mcp-server/src/trpc/autoupdate.ts
+  L  47 const autoupdateRouter
+
+packages/mcp-server/src/trpc/awareness.ts
+  L  23 const awarenessRouter
+
+packages/mcp-server/src/trpc/backup.ts
+  L  48 const backupRouter
+
+packages/mcp-server/src/trpc/context.ts
+  L  15 type TrpcRole
+  L  18 type BuildChatClient
+  L  23 interface TrpcContext
+  L  38 interface TrpcContextDeps
+  L  46 fn createContextFactory(deps: TrpcContextDeps): (opts: CreateHTTPContextOptions) => TrpcContext
+
+packages/mcp-server/src/trpc/grooming.ts
+  L 121 const groomingRouter
+
+packages/mcp-server/src/trpc/handoffs.ts
+  L  24 const handoffsRouter
+
+packages/mcp-server/src/trpc/health.ts
+  L  16 const healthRouter
+
+packages/mcp-server/src/trpc/intake.ts
+  L  50 const intakeRouter
+
+packages/mcp-server/src/trpc/llm-models.ts
+  L  14 interface ProbeResult
+  L  25 fn fetchProviderModels(endpoint: string, token: string): Promise<string[]>
+  L  35 fn probeProviderConnection(endpoint: string, token: string): Promise<ProbeResult>
+
+packages/mcp-server/src/trpc/llm.ts
+  L  68 const llmRouter
+
+packages/mcp-server/src/trpc/memories.ts
+  L  35 interface MemoryShape
+  L 196 const memoriesRouter
+
+packages/mcp-server/src/trpc/router.ts
+  L  29 const appRouter
+  L  46 type AppRouter
+
+packages/mcp-server/src/trpc/tokens.ts
+  L  18 const tokensRouter
+
+packages/mcp-server/src/trpc/trpc.ts
+  L  14 const router
+  L  15 const createCallerFactory
+  L  16 const publicProcedure
+  L  17 const adminProcedure
+
+packages/mcp-server/src/trpc/vault.ts
+  L  91 const vaultRouter
+
+packages/mcp-server/src/version.ts
+  L  52 const PACKAGE_VERSION: string
+
+## packages/mcp-server/vitest.config.ts
+
+packages/mcp-server/vitest.config.ts
+  L   3 export default

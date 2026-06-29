@@ -101,6 +101,43 @@ export function baseTools(workdir, log) {
   };
 }
 
+// --- Navmap tools (navmap arm): pointer-first reading (Phase B idea #2).
+// Replaces whole-file read_file with a WINDOWED `view`: the model is primed with a
+// repo map (symbol -> file:line) and dereferences pointers to small line windows in
+// throwaway space, instead of pulling whole files into durable context. The window
+// is capped so a large file takes deliberate paging, not one 60K dump.
+const MAX_VIEW_LINES = 160;
+export function navmapTools(workdir, log) {
+  return {
+    view: tool({
+      description:
+        'Read a WINDOW of a file (not the whole file). Give path plus start_line; ' +
+        `returns up to ${MAX_VIEW_LINES} numbered lines from start_line. Use the repo map's ` +
+        'Lnnn line numbers to jump straight to a symbol. To see more, call again with a later ' +
+        'start_line. Prefer small targeted windows over reading entire files.',
+      inputSchema: z.object({
+        path: z.string().describe('Path relative to the project root'),
+        start_line: z.number().optional().describe('1-based line to start at (default 1)'),
+        end_line: z.number().optional().describe('1-based inclusive end line (default start_line+' + MAX_VIEW_LINES + ')'),
+      }),
+      execute: async ({ path: p, start_line, end_line }) => {
+        const abs = safe(workdir, p);
+        const all = (await fs.readFile(abs, 'utf8')).split('\n');
+        const total = all.length;
+        let s = Math.max(1, Math.floor(start_line || 1));
+        let e = end_line ? Math.floor(end_line) : s + MAX_VIEW_LINES - 1;
+        if (e < s) e = s;
+        if (e - s + 1 > MAX_VIEW_LINES) e = s + MAX_VIEW_LINES - 1;
+        e = Math.min(e, total);
+        const body = all.slice(s - 1, e).map((l, i) => `${s + i}\t${l}`).join('\n');
+        log?.('view', { path: p, start: s, end: e });
+        const more = e < total ? `\n…[${total - e} more lines; call view again with start_line=${e + 1}]` : '';
+        return `${p} (lines ${s}-${e} of ${total})\n${body}${more}`;
+      },
+    }),
+  };
+}
+
 // --- Serena navigation tools (serena arm only): read/navigation subset, NO editing tools
 // so the navigation treatment is isolated and edit capability stays constant across arms.
 const SERENA_NAV = new Set([

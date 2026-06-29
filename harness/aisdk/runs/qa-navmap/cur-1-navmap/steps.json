@@ -1,0 +1,118 @@
+[
+  {
+    "i": 0,
+    "text": "I'll systematically investigate the curator's role across intake and grooming by reading the relevant source files.\n\n",
+    "reasoning": "The user is asking about the \"curator\" system in this codebase, specifically:\n1. What the curator does across intake and grooming\n2. Every operation type it can emit\n3. For each operation: (a) the schema, (b) validation guards in validateOperations, (c) what decideApplication does\n4. Why intake and grooming converge\n\nLet me start by exploring the relevant files. From the repo map I can see:\n- `packages/core/src/grooming-output.ts` - has `GroomingOperationSchema` and `GroomingOperation`\n- `packages/core/src/grooming-validate.ts` - has `validateOperations`\n- `packages/core/src/grooming-apply.ts` - has `applyOperations`\n- `packages/core/src/curator-apply-policy.ts` - has `decideApplication`\n- `packages/core/src/intake/judge.ts` - has `IntakeJudgmentSchema`\n- `packages/core/src/intake/apply.ts` - has `applyIntakeJudgment`\n\nLet me read these files to understand the full picture.\n",
+    "toolCalls": [
+      {
+        "name": "view",
+        "input": {
+          "path": "packages/core/src/grooming-output.ts",
+          "start_line": 1
+        }
+      },
+      {
+        "name": "view",
+        "input": {
+          "path": "packages/core/src/grooming-validate.ts",
+          "start_line": 1
+        }
+      },
+      {
+        "name": "view",
+        "input": {
+          "path": "packages/core/src/curator-apply-policy.ts",
+          "start_line": 1
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "Now let me look at the intake side to understand the intake judgment schema and how intake maps to the same operation types.\n",
+    "toolCalls": [
+      {
+        "name": "view",
+        "input": {
+          "path": "packages/core/src/intake/judge.ts",
+          "start_line": 1
+        }
+      },
+      {
+        "name": "view",
+        "input": {
+          "path": "packages/core/src/intake/apply.ts",
+          "start_line": 1
+        }
+      },
+      {
+        "name": "view",
+        "input": {
+          "path": "packages/core/src/grooming-apply.ts",
+          "start_line": 1
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "Let me continue reading the rest of the intake apply file and the grooming apply file to get the full picture.\n",
+    "toolCalls": [
+      {
+        "name": "view",
+        "input": {
+          "path": "packages/core/src/intake/apply.ts",
+          "start_line": 161
+        }
+      },
+      {
+        "name": "view",
+        "input": {
+          "path": "packages/core/src/grooming-apply.ts",
+          "start_line": 161
+        }
+      },
+      {
+        "name": "view",
+        "input": {
+          "path": "packages/core/src/grooming-validate.ts",
+          "start_line": 161
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "Now I have a comprehensive picture. Let me also check the curator prompt to understand the curator's overall job, and look at the grooming worker to see how the curator is invoked.\n",
+    "toolCalls": [
+      {
+        "name": "view",
+        "input": {
+          "path": "packages/core/src/curator-prompt.ts",
+          "start_line": 1
+        }
+      },
+      {
+        "name": "view",
+        "input": {
+          "path": "packages/core/src/grooming-worker.ts",
+          "start_line": 1
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "Now I have the full picture. Here is a complete answer.\n\n---\n\n## The Curator's Job\n\nThe curator is an LLM-driven agent that maintains a knowledge base of \"memories\" (structured markdown documents). It operates in **two modes** using a **single unified prompt** (`CURATOR_PROMPT_VERSION = \"v5.4\"` in `curator-prompt.ts`):\n\n### Intake mode\nProcesses a **single new inbox submission** against a set of candidate memories (retrieved by `navigateInbox` in `intake/navigate.ts`). It decides how the submission fits: file it as new, weave it into an existing doc, replace a stale doc, archive something now-obsolete, split an overloaded doc, or do nothing.\n\n### Grooming mode\nPeriodically reviews **slices of the existing corpus** (gathered by `gatherMemoryEvidence` in `grooming-evidence.ts`) to improve curation quality: merge near-duplicates, archive obsolete memories, split overloaded ones, correct stale ones, or create missing cross-links.\n\nBoth modes share the **same six-operation vocabulary** (`CuratorOperationType` in `curator-apply-policy.ts` L22), the **same apply policy** (`decideApplication`), and the **same secret-redaction** (`redactSecrets` in `grooming-redaction.ts`).\n\n---\n\n## The Six Operation Types\n\n### 1. `create`\n\n**(a) Schema**\n- **Grooming**: `CreateSchema` in `grooming-output.ts` L85–90 — `{ type: \"create\", memory: GroomingMemoryInput, rationale, confidence }`\n- **Intake**: `CreateJudgment` in `intake/judge.ts` L21–28 — `{ action: \"create\", title, body, tags, rationale, confidence }`\n\n**(b) Validation guards** (`validateOperations` in `grooming-validate.ts`):\n- No referential check (references no existing memory — `referencedMemoryIds` returns `[]` at L170–171)\n- No proposed-source check (not in `MUTATES_SOURCE` set at L70–75)\n- **Secret check**: `memoryHasSecret` on the new memory (L136)\n- **Empty check**: resulting title/body must be non-empty (L143–144)\n- **Duplicate check**: must not fingerprint-match an active memory (L147–148)\n- **Resurrection check**: must not match a tombstoned (archived) memory (L150–151)\n- `touchesProtected` returns `false` for create (L263–264) — a pure create is never protected\n\n**(c) `decideApplication`** (`curator-apply-policy.ts` L39–45):\n- Falls through to the confidence threshold test (L44): `confidence >= threshold` → `\"apply\"`, else `\"propose\"`\n- Also `\"propose\"` if `forceProposal` (intake-only) or `targetRequiresApproval`\n\n---\n\n### 2. `update`\n\n**(a) Schema**\n- **Grooming**: `UpdateSchema` in `grooming-output.ts` L64–70 — `{ type: \"update\", source_memory_id, patch: GroomingMemoryPatch, rationale, confidence }`\n- **Intake**: Two wire forms that both map to `update` via `INTAKE_OPERATION_OF` (L100–107 in `intake/apply.ts`):\n  - `AugmentJudgment` (L30–36) — `{ action: \"augment\", target_id, addition, rationale, confidence }` (additive)\n  - `SupersedeJudgment` (L38–45) — `{ action: \"supersede\", target_id, title, body, rationale, confidence }` (corrective)\n\n**(b) Validation guards**:\n- **Referential**: `source_memory_id` must exist in evidence bundle (L115–117)\n- **Proposed-source**: cannot operate on a `status: \"proposed\"` memory — `update` is in `MUTATES_SOURCE` (L121–124)\n- **Slice-boundary**: patch must not set `visibility` (L130–132, via `patchTouchesBoundary` at L217–219)\n- **Secret check**: `patchHasSecret` on the patch fields (L136)\n- **Empty check**: resulting content (patch merged over existing) must have non-empty title/body (L143–144, via `resultingContent` at L196–212)\n- **Duplicate check**: resulting content must not duplicate an active memory (L147–148)\n- **Resurrection check**: resulting content must not match a tombstone (L150–151)\n- `touchesProtected` returns `true` if the source memory has `requiresApproval` (L269–270)\n\n**(c) `decideApplication`**:\n- Falls through to confidence threshold (L44): `confidence >= threshold` → `\"apply\"`, else `\"propose\"`\n- `\"propose\"` if `targetRequiresApproval` (L42) or `forceProposal` (L41)\n\n---\n\n### 3. `merge`\n\n**(a) Schema**\n- **Grooming**: `MergeSchema` in `grooming-output.ts` L71–77 — `{ type: \"merge\", source_memory_ids[] (min 2), replacement: GroomingMemoryInput, rationale, confidence }`\n- **Intake**: No direct intake equivalent — cross-doc merge is grooming's job (noted in the intake prompt at `curator-prompt.ts` L80)\n\n**(b) Validation guards**:\n- **Referential**: every `source_memory_ids` must exist in evidence (L115–117)\n- **Proposed-source**: cannot operate on proposed memories — `merge` is in `MUTATES_SOURCE` (L121–124)\n- **Secret check**: `memoryHasSecret` on the replacement memory (L136)\n- **Empty check**: replacement must have non-empty title/body (L143–144)\n- **Duplicate check**: replacement must not duplicate an active memory *outside the source set* (L147–148, via `duplicatesActive` at L241–249 which excludes sources)\n- **Resurrection check**: replacement must not match a tombstone (L150–151)\n- `touchesProtected` returns `true` if *any* source memory has `requiresApproval` (L265–266)\n\n**(c) `decideApplication`**:\n- Falls through to confidence threshold (L44): `confidence >= threshold` → `\"apply\"`, else `\"propose\"`\n- `\"propose\"` if `targetRequiresApproval` (L42) or `forceProposal` (L41)\n\n---\n\n### 4. `split`\n\n**(a) Schema**\n- **Grooming**: `SplitSchema` in `grooming-output.ts` L78–84 — `{ type: \"split\", source_memory_id, replacements[] (min 2, each GroomingMemoryInput), rationale, confidence }`\n- **Intake**: `SplitJudgment` in `intake/judge.ts` L69–83 — `{ action: \"split\", target_id, replacements[] (min 2), rationale, confidence }` — narrower: target must be an existing candidate, never a fabricated id\n\n**(b) Validation guards**:\n- **Referential**: `source_memory_id` must exist in evidence (L115–117)\n- **Proposed-source**: cannot operate on proposed memories — `split` is in `MUTATES_SOURCE` (L121–124)\n- **Secret check**: `memoryHasSecret` on each replacement (L136)\n- **Empty check**: each replacement must have non-empty title/body (L143–144)\n- **Duplicate check**: replacements must not duplicate active memories outside the source (L147–148)\n- **Resurrection check**: replacements must not match tombstones (L150–151)\n- `touchesProtected` returns `true` if the source has `requiresApproval` (L267–268)\n\n**(c) `decideApplication`**:\n- **ALWAYS `\"propose\"`** (L43): `if (input.operation === \"archive\" || input.operation === \"split\") return \"propose\"`\n- This is by design — split destroys/restructures information and must get human approval regardless of confidence\n\n---\n\n### 5. `archive`\n\n**(a) Schema**\n- **Grooming**: `ArchiveSchema` in `grooming-output.ts` L58–63 — `{ type: \"archive\", source_memory_ids[] (min 1), rationale, confidence }`\n- **Intake**: `ArchiveJudgment` in `intake/judge.ts` L47–52 — `{ action: \"archive\", target_id, rationale, confidence }`\n\n**(b) Validation guards**:\n- **Referential**: every `source_memory_ids` must exist in evidence (L115–117)\n- **Proposed-source**: cannot operate on proposed memories — `archive` is in `MUTATES_SOURCE` (L121–124)\n- No secret/empty/duplicate/resurrection checks (archive produces no new content — `newMemoriesOf` and `resultingContent` return `[]`)\n- `touchesProtected` returns `true` if *any* source has `requiresApproval` (L271–272)\n\n**(c) `decideApplication`**:\n- **ALWAYS `\"propose\"`** (L43): same line as split — archive destroys information and must get human approval regardless of confidence\n\n---\n\n### 6. `noop`\n\n**(a) Schema**\n- **Grooming**: `NoopSchema` in `grooming-output.ts` L52–57 — `{ type: \"noop\", source_memory_ids[], rationale, confidence }`\n- **Intake**: `NoopJudgment` in `intake/judge.ts` L54–58 — `{ action: \"noop\", rationale, confidence }`\n\n**(b) Validation guards**:\n- **Referential**: `source_memory_ids` must exist in evidence (L115–117) — though noop doesn't mutate them\n- No other content guards (noop produces no new content)\n- `touchesProtected` returns `false` (L273–274)\n\n**(c) `decideApplication`**:\n- **ALWAYS `\"skip\"`** (L40): `if (input.operation === \"noop\") return \"skip\"` — noop changes nothing, so it's recorded and skipped\n\n---\n\n## Why Intake and Grooming Converge\n\nThe convergence is architectural and deliberate, driven by **rethink D13** (the unified apply policy). The key design decisions:\n\n1. **One apply rule** (`decideApplication` in `curator-apply-policy.ts` L39–45): Both intake and grooming route every judgment through the same function. The module comment (L1–14) states: *\"The ONE curator apply rule… Every apply/propose/skip verdict in the system — intake apply and grooming apply — is produced HERE and nowhere else.\"*\n\n2. **Unified operation vocabulary** (`CuratorOperationType` in `curator-apply-policy.ts` L22): Intake's six actions (`create`, `augment`, `supersede`, `archive`, `split`, `noop`) map onto the six grooming operations via `INTAKE_OPERATION_OF` in `intake/apply.ts` L100–107. `augment` and `supersede` both become `update`.\n\n3. **Shared prompt core** (`CORE` in `curator-prompt.ts` L50–65): Both modes receive the same system prompt — same role, same six-operation vocabulary, same curation principles, same D13 apply framing, same untrusted-data notice. Only the mode-specific contract/rules differ.\n\n4. **Shared settings knob** (`APPLY_CONFIDENCE_THRESHOLD_KEY = \"curator.apply.confidence_threshold\"` in `curator-apply-policy.ts` L50): One confidence threshold (default 0.8) governs auto-apply for both modes.\n\n5. **Shared infrastructure**: Both use the same secret redaction (`redactSecrets`), the same store primitives (`createMemory`, `updateMemory`, `archiveMemory`, `flagMemory`), and the same proposal mechanism (flagging for archive, creating `requires_approval` proposals for other ops).\n\nThe convergence eliminates the old three-band routing (≥0.95 auto / 0.85–0.95 proposal / ≤0.85 create_new) that previously existed separately for intake, replacing it with a single, operation-type-driven policy where `archive` and `split` always propose, `noop` always skips, and everything else depends on confidence vs. threshold plus the `requires_approval` flag.",
+    "reasoning": "Now I have a thorough understanding of the curator system. Let me compile the answer.\n\nThe curator's job:\n- **Intake**: Process a single new inbox submission against existing memory candidates, deciding how it fits (create new, augment existing, supersede existing, archive stale, split overloaded, or noop).\n- **Grooming**: Periodically review slices of the corpus to improve curation quality — merge duplicates, archive obsolete, split overloaded, correct stale, or create missing memories.\n\nThe six unified operation types (from `CuratorOperationType` in `curator-apply-policy.ts`):\n1. `create`\n2. `update`\n3. `merge`\n4. `split`\n5. `archive`\n6. `noop`\n\nFor each, I need to detail:\n(a) Schema\n(b) Validation guards in `validateOperations`\n(c) What `decideApplication` does\n\nLet me organize this properly.\n\n**Schemas:**\n\nGrooming schemas (from `grooming-output.ts`):\n- `NoopSchema` — type \"noop\", source_memory_ids[], rationale, confidence\n- `ArchiveSchema` — type \"archive\", source_memory_ids[] (min 1), rationale, confidence\n- `UpdateSchema` — type \"update\", source_memory_id, patch (GroomingMemoryPatchSchema), rationale, confidence\n- `MergeSchema` — type \"merge\", source_memory_ids[] (min 2), replacement (GroomingMemoryInputSchema), rationale, confidence\n- `SplitSchema` — type \"split\", source_memory_id, replacements[] (min 2, GroomingMemoryInputSchema), rationale, confidence\n\n\n- `CreateSchema` — type \"create\", memory (GroomingMemoryInputSchema), rationale, confidence\n\nIntake schemas (from `intake/judge.ts`) use \"action\" instead of \"type\" and have distinct shapes: `CreateJudgment` with title, body, tags; `AugmentJudgment` with target_id and addition; `SupersedeJudgment` with target_id, title, body; `ArchiveJudgment` with target_id; `NoopJudgment` with just rationale and confidence; and `SplitJudgment` with target_id and replacements.\n\nIntake maps its actions to grooming operations: create→create, augment→update, supersede→update, archive→archive, split→split, noop→noop.\n\nFor validation, grooming checks that all referenced memory IDs exist in evidence, prevents mutating proposed memories, blocks visibility changes, rejects secret-looking content, and ensures no empty, duplicate, or resurrected memories result. Intake validates at apply time by confirming targets exist in the store and checking augment operations preserve original content.\n\nThe apply policy skips noop operations, proposes when forced or when targeting protected memories, always proposes archive and split operations, and applies create/update/merge only if confidence meets the threshold—otherwise proposing. Both modes share the same unified prompt, operation vocabulary, apply policy, and redaction logic, with intake handling individual submissions and grooming managing batch operations.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

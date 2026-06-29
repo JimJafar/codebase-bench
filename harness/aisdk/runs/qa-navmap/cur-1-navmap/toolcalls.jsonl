@@ -1,0 +1,11 @@
+{"t":1782771578036,"tool":"view","path":"packages/core/src/grooming-output.ts","start":1,"end":160}
+{"t":1782771578036,"tool":"view","path":"packages/core/src/curator-apply-policy.ts","start":1,"end":89}
+{"t":1782771578036,"tool":"view","path":"packages/core/src/grooming-validate.ts","start":1,"end":160}
+{"t":1782771588033,"tool":"view","path":"packages/core/src/intake/judge.ts","start":1,"end":135}
+{"t":1782771588033,"tool":"view","path":"packages/core/src/intake/apply.ts","start":1,"end":160}
+{"t":1782771588033,"tool":"view","path":"packages/core/src/grooming-apply.ts","start":1,"end":160}
+{"t":1782771599526,"tool":"view","path":"packages/core/src/intake/apply.ts","start":161,"end":265}
+{"t":1782771599527,"tool":"view","path":"packages/core/src/grooming-apply.ts","start":161,"end":320}
+{"t":1782771599527,"tool":"view","path":"packages/core/src/grooming-validate.ts","start":161,"end":277}
+{"t":1782771609768,"tool":"view","path":"packages/core/src/grooming-worker.ts","start":1,"end":160}
+{"t":1782771609768,"tool":"view","path":"packages/core/src/curator-prompt.ts","start":1,"end":160}

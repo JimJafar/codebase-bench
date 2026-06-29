@@ -1,0 +1,7 @@
+{"t":1782772131904,"tool":"view","path":"packages/mcp-server/src/http/server.ts","start":1,"end":62}
+{"t":1782772131904,"tool":"view","path":"packages/mcp-server/src/http/auth.ts","start":1,"end":160}
+{"t":1782772131904,"tool":"view","path":"packages/mcp-server/src/http/routes.ts","start":1,"end":160}
+{"t":1782772141985,"tool":"view","path":"packages/mcp-server/src/mcp/tool.ts","start":1,"end":36}
+{"t":1782772141985,"tool":"view","path":"packages/mcp-server/src/mcp/dispatch.ts","start":1,"end":127}
+{"t":1782772141985,"tool":"view","path":"packages/mcp-server/src/mcp/tools/index.ts","start":1,"end":27}
+{"t":1782772147111,"tool":"grep","pattern":"adminOnly","matches":0}

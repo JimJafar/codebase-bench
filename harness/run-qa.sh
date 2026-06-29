@@ -8,6 +8,7 @@ SERENA_URL="${SERENA_URL:-http://127.0.0.1:8766/mcp}"
 CORPUS="$HARNESS/qa/corpus-candidates.json"
 DICT="$HARNESS/qa/symbol-dict.txt"
 SYS="$HARNESS/qa/qa-system.txt"
+MAP="${MAP:-$HARNESS/navmap/repo-map.txt}"   # repo-map prime for the navmap arm (ignored by other arms)
 TIMEOUT="${TIMEOUT:-600}"
 MAXSTEPS="${MAXSTEPS:-30}"
 OUTROOT="${1:-$HARNESS/aisdk/runs/qa}"
@@ -26,7 +27,7 @@ for qid in "${QIDS[@]}"; do
     echo "=== $qid $arm ==="
     git -C "$LIB" checkout -q . 2>/dev/null; git -C "$LIB" clean -fdq 2>/dev/null
     node "$HARNESS/aisdk/run-arm.mjs" --arm "$arm" --workdir "$LIB" --prompt-file "$pf" \
-      --system "$SYS" --out "$out" --timeout "$TIMEOUT" --max-steps "$MAXSTEPS" --serena-url "$SERENA_URL" || true
+      --system "$SYS" --map-file "$MAP" --out "$out" --timeout "$TIMEOUT" --max-steps "$MAXSTEPS" --serena-url "$SERENA_URL" || true
     node "$HARNESS/qa/score-answer.mjs" --answer "$out/transcript.txt" --qid "$qid" --corpus "$CORPUS" --dict "$DICT" --out "$out" >/dev/null 2>&1 || echo "  (score failed)"
     echo "  -> $(python3 -c "import json;d=json.load(open('$out/qa-score.json'));print('recall=%s precision=%s cited=%d/%d'%(d['recall'],d['precision'],d['citedRequiredCount'],d['requiredTotal']))" 2>/dev/null)"
   done

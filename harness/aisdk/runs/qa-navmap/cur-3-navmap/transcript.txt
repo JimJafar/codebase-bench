@@ -1,0 +1,25 @@
+The `validateOne` function lives in `packages/core/src/grooming-validate.ts` (L111). It applies **seven hard guards** in this execution order:
+
+| # | Guard | Reject reason | Helper(s) delegated to |
+|---|-------|---------------|----------------------|
+| 1 | **Referential** (L115–117) | `"references a memory not in the evidence"` | `referencedMemoryIds(op)` (L161) to extract IDs; then direct `gate.items.has(id)` lookup |
+| 2 | **Proposed-source** (L121–125) | `"operates on a proposed memory"` | `referencedMemoryIds(op)` (L161) to extract IDs; then direct `gate.items.get(id)?.status === "proposed"` check |
+| 3 | **Slice-boundary** (L130–132) | `"would change a slice-boundary field (visibility)"` | `patchTouchesBoundary(op.patch)` (L217) |
+| 4 | **Secret** (L135–138) | `"contains secret-looking material"` | `newMemoriesOf(op)` (L176) → `memoryHasSecret()` (L221) / `patchHasSecret()` (L225) → `textHasSecret()` (L234) → `redactSecrets()` in `packages/core/src/grooming-redaction.ts` (L142) |
+| 5 | **Empty** (L143–145) | `"would create an empty memory"` | `resultingContent(op, gate)` (L196); then direct `c.title.trim() === "" \|\| c.body.trim() === ""` check |
+| 6 | **Duplicate** (L147–149) | `"would duplicate an active memory"` | `resultingContent(op, gate)` (L196) → `duplicatesActive()` (L241) → `curationContentFingerprint()` in `packages/core/src/grooming-fingerprint.ts` (L61) |
+| 7 | **Resurrection** (L150–152) | `"would resurrect archived content"` | `resultingContent(op, gate)` (L196) → `matchesTombstone()` in `packages/core/src/grooming-fingerprint.ts` (L93), which internally calls `curationContentFingerprint()` (L61) and `curationNormalizedTitle()` (L66) |
+
+---
+
+### Guards that run over resulting content (not raw input)
+
+The last three guards — **empty**, **duplicate**, and **resurrection** — operate on the op's **resulting content** rather than its raw input. This is made explicit in the file header (L11–12):
+
+> *empty/duplicate/resurrection: applied to the RESULTING content of every op (including an update's patched memory), not just brand-new memories.*
+
+The helper `resultingContent(op, gate)` (L196) computes what the store would contain after the op:
+- For `create`, `merge`, `split`: the new memory/replacement(s) as-is.
+- For `update`: the patch merged over the existing memory (`op.patch.title ?? existing.title`, `op.patch.body ?? existing.body`).
+
+Guards 1–4 inspect the op's raw input fields (source IDs, patch shape, new-memory fields) directly.

@@ -1,0 +1,11 @@
+{"t":1782772302203,"tool":"view","path":"packages/core/src/store/librarian-store.ts","start":1,"end":160}
+{"t":1782772306772,"tool":"view","path":"packages/core/src/store/librarian-store.ts","start":224,"end":383}
+{"t":1782772316075,"tool":"view","path":"packages/core/src/store/vault-files.ts","start":1,"end":160}
+{"t":1782772316075,"tool":"view","path":"packages/core/src/store/sidecar/settings-store.ts","start":1,"end":87}
+{"t":1782772316075,"tool":"view","path":"packages/core/src/store/index/embedding-cache.ts","start":1,"end":160}
+{"t":1782772325806,"tool":"view","path":"packages/core/src/store/git/sync-git-ops.ts","start":1,"end":160}
+{"t":1782772331581,"tool":"view","path":"packages/core/src/store/corpus/vault.ts","start":1,"end":160}
+{"t":1782772337934,"tool":"view","path":"packages/core/src/store/sidecar/curation-store.ts","start":1,"end":160}
+{"t":1782772337935,"tool":"view","path":"packages/core/src/store/sidecar/intake-store.ts","start":1,"end":160}
+{"t":1782772346489,"tool":"view","path":"packages/core/src/primer.ts","start":56,"end":152}
+{"t":1782772350997,"tool":"view","path":"packages/core/src/store/markdown/markdown-memory-store.ts","start":1,"end":160}
