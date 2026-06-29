@@ -73,3 +73,47 @@ cd harness && ARMS="vanilla navmap" QIDS="cur-1 cur-3 cur-6 mcp-5 persist-1" \
   LIB=/tmp/e0/librarian-refs bash run-qa.sh "$PWD/aisdk/runs/qa-navmap"
 # NB: run-qa.sh SUMMARY prints input-only peak (wrong for navmap — map caches). Use input+cache.
 ```
+
+---
+
+# Iter 2 — two-level on-demand map ("navmap2")
+
+Fixes iter-1's bottleneck (the 14.7K static map floor). Prime shrunk to a **6.5K level-1 index**
+(per file: exported symbol NAMES only). Detail is fetched on demand: `map_expand("<file>")` returns
+that file's full signatures + line numbers (sliced from repo-map.txt at call time), then `view()`
+reads the code window. Pointer-first applied to the map itself. Same model/substrate/Qs; iter-1's
+vanilla+navmap numbers are from the same model load (no reboot since), so directly comparable.
+
+## Results (peak = max(input+cache))
+
+| qid       | vanilla r / peak  | navmap r / peak   | **navmap2 r / peak**  |
+|-----------|-------------------|-------------------|-----------------------|
+| cur-1     | 0.667 / 148131    | 0.444 / 43351     | **0.778 / 34506**     |
+| cur-3     | 0.778 / 4655      | 0.778 / 24654     | **0.778 / 11798**     |
+| cur-6     | 0.667 / 44327     | 0.667 / 43320     | **0.833 / 33749**     |
+| mcp-5     | 0.800 / 14731     | 0.800 / 27731     | **0.600 / 21361**     |
+| persist-1 | 0.800 / 42204     | 0.800 / 43522     | **0.800 / 27747**     |
+| **mean**  | **0.742 / 50810** | **0.698 / 36516** | **0.758 / 25832**     |
+| mean ex cur-1 | 0.761 / 26479 | 0.761 / 34807     | **0.753 / 23664**     |
+| compute   | 49832             | 20349             | **16961**             |
+
+## Read
+
+1. **navmap2 is the first arm to meet the doc's bar: lower peak at equal/better recall.** −49% peak
+   (50.8K→25.8K) with recall slightly ABOVE vanilla (0.758 vs 0.742). Unlike iter-1's navmap (whose
+   peak win was one outlier), **navmap2 still wins peak with cur-1 removed** (23.7K vs 26.5K) — robust.
+2. **The two-level map recovered recall the fat map lost.** cur-1: navmap 0.444 → navmap2 0.778;
+   cur-6 0.667 → 0.833. Why a SMALLER prime helps recall: the level-1 names index is a clean global
+   "table of contents" the model scans for the right symbols, then dereferences precisely — vs the fat
+   map burying the model in signatures, or vanilla blind-grepping. The model issued more, cheaper
+   tool calls (18–23 map_expand/view cycles) instead of few fat reads.
+3. **Compute −66% vs vanilla** (16.9K) — cached prime + tiny windows; the leanest arm by far.
+4. **One regression: mcp-5 0.8→0.6.** The two-level indirection spread the model across many files
+   (18 tool calls) and it missed 2 required symbols. Could be noise (single draw) or real — flagged
+   for the reps pass.
+
+## Verdict
+Two-level map is the winner so far and the design to carry forward. It turns the iter-1 mechanism
+(cached map + windowed reads cut compute & cap blowups) into an actual peak win at held recall, by
+removing the static floor. Open risk: still **n=5, single rep**; cur-1 swung 0.444→0.778 and mcp-5
+dropped — the means need error bars (iter 3).

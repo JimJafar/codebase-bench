@@ -1,0 +1,48 @@
+{
+  "qid": "cur-3",
+  "subsystem": "curator",
+  "difficulty": "medium",
+  "recall": 0.7778,
+  "precision": 0.2333,
+  "requiredTotal": 9,
+  "citedRequiredCount": 7,
+  "citedDictCount": 30,
+  "citedRequired": [
+    "validateOne",
+    "referencedMemoryIds",
+    "patchTouchesBoundary",
+    "textHasSecret",
+    "resultingContent",
+    "duplicatesActive",
+    "matchesTombstone"
+  ],
+  "missed": [
+    "MUTATES_SOURCE",
+    "touchesProtected"
+  ],
+  "extraCited": [
+    "active",
+    "evidence",
+    "existing",
+    "fingerprint",
+    "grooming",
+    "header",
+    "input",
+    "items",
+    "lines",
+    "memories",
+    "memoryHasSecret",
+    "newMemoriesOf",
+    "operation",
+    "patch",
+    "patchHasSecret",
+    "reason",
+    "redactSecrets",
+    "references",
+    "resulting",
+    "secret",
+    "source",
+    "sources",
+    "title"
+  ]
+}

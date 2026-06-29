@@ -1,0 +1,26 @@
+All the hard guards live in `validateOne` in `packages/core/src/grooming-validate.ts` (lines 111–155). Here they are in execution order:
+
+| # | Guard | Reject reason | Helper(s) delegated to |
+|---|-------|---------------|------------------------|
+| 1 | **Referential** (line 114–117) | `"references a memory not in the evidence"` | `referencedMemoryIds(op)` (line 161) |
+| 2 | **Proposed-source** (line 121–125) | `"operates on a proposed memory"` | `referencedMemoryIds(op)` (line 161) — then checks `gate.items.get(id)?.status === "proposed"` |
+| 3 | **Slice-boundary** (line 130–132) | `"would change a slice-boundary field (visibility)"` | `patchTouchesBoundary(op.patch)` (line 217) |
+| 4 | **Secret** (line 135–138) | `"contains secret-looking material"` | `newMemoriesOf(op)` (line 176), `memoryHasSecret(m)` (line 221), `patchHasSecret(patch)` (line 225), `textHasSecret(fields)` (line 234) → `redactSecrets(field)` from `packages/core/src/grooming-redaction.ts` |
+| 5 | **Empty** (line 143–145) | `"would create an empty memory"` | `resultingContent(op, gate)` (line 196) |
+| 6 | **Duplicate** (line 147–149) | `"would duplicate an active memory"` | `resultingContent(op, gate)` (line 196), `duplicatesActive(c, sources, gate.activeMemories)` (line 241) |
+| 7 | **Resurrection** (line 150–152) | `"would resurrect archived content"` | `resultingContent(op, gate)` (line 196), `matchesTombstone(c, gate.tombstoneRefs)` from `packages/core/src/grooming-fingerprint.ts` |
+
+---
+
+### Guards that run over the op's **resulting content** (not raw input)
+
+The last three guards — **empty**, **duplicate**, and **resurrection** — all operate on the resulting content. This is made explicit in the file header (lines 11–12):
+
+> *empty/duplicate/resurrection: applied to the RESULTING content of every op (including an update's patched memory), not just brand-new memories.*
+
+They all call `resultingContent(op, gate)` (line 196), which computes the post-operation content:
+
+- For `create`, `merge`, `split`: the new/replacement memory's `title`/`body` directly.
+- For `update`: the patch merged over the existing memory (`op.patch.title ?? existing.title`, `op.patch.body ?? existing.body`).
+
+Guards 1–4 inspect the raw input fields of the operation (referenced IDs, source status, patch fields, new-memory fields) rather than the merged result.

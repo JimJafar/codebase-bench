@@ -5,7 +5,7 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { generateText, stepCountIs } from 'ai';
 import { promises as fs } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { baseTools, serenaTools, placeboTools, navmapTools } from './tools.mjs';
+import { baseTools, serenaTools, placeboTools, navmapTools, mapExpandTool } from './tools.mjs';
 
 function arg(name, def) {
   const i = process.argv.indexOf('--' + name);
@@ -22,6 +22,7 @@ const BASE_URL = arg('base-url', 'http://localhost:8033/v1');
 const SERENA_URL = arg('serena-url', 'http://127.0.0.1:8765/mcp');
 const SYSTEM_FILE = arg('system', '');
 const MAP_FILE = arg('map-file', '');
+const PRIME_FILE = arg('prime-file', '');
 const METRICS_URL = arg('metrics-url', 'http://localhost:8033/api/metrics');
 if (!WORKDIR || !PROMPT_FILE || !OUT) { console.error('need --workdir --prompt-file --out'); process.exit(64); }
 
@@ -54,6 +55,15 @@ if (ARM === 'serena') {
   if (!MAP_FILE) { console.error('navmap arm needs --map-file'); process.exit(64); }
   mapText = await fs.readFile(MAP_FILE, 'utf8');
   console.error(`[navmap arm] map ~${Math.round(mapText.length / 4)} tok; tools: ${Object.keys(tools).join(', ')}`);
+} else if (ARM === 'navmap2') {
+  // Two-level map: prime with the tiny level-1 names index; map_expand() dereferences a
+  // file to full signatures+lines on demand; view() reads the code. Keeps the floor small.
+  delete tools.read_file;
+  Object.assign(tools, navmapTools(WORKDIR, log));
+  if (!MAP_FILE || !PRIME_FILE) { console.error('navmap2 arm needs --map-file (full) and --prime-file (level1)'); process.exit(64); }
+  Object.assign(tools, mapExpandTool(MAP_FILE, log));
+  mapText = await fs.readFile(PRIME_FILE, 'utf8');
+  console.error(`[navmap2 arm] prime ~${Math.round(mapText.length / 4)} tok; tools: ${Object.keys(tools).join(', ')}`);
 }
 
 const marvin = createOpenAICompatible({ name: 'marvin', baseURL: BASE_URL, apiKey: 'sk-local-dummy' });
@@ -72,6 +82,16 @@ if (ARM === 'navmap' && mapText) {
     'Use it to jump straight to the relevant code with the `view` tool (path + start_line) instead of reading whole',
     'files or grepping blindly. The map tells you WHERE a symbol is defined; `view` shows you the code there.',
     'Read small targeted windows; do not pull entire files into context. Keep your context lean.',
+    '\n' + mapText,
+  ].join('\n');
+} else if (ARM === 'navmap2' && mapText) {
+  system += [
+    '\n\n## How to navigate this repo',
+    'Below is a REPO INDEX: every source file with the NAMES of its exported symbols. Workflow:',
+    '1. Find the symbol you need in the index to learn WHICH file it is in.',
+    '2. Call `map_expand("<file>")` to get that file\'s full signatures and definition lines (Lnnn).',
+    '3. Call `view(path, start_line)` to read the small window of code you actually need.',
+    'Do not read whole files or grep blindly; navigate via the index. Keep your context lean.',
     '\n' + mapText,
   ].join('\n');
 }

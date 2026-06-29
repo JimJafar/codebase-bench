@@ -1,0 +1,235 @@
+# Repo index (level 1) — /tmp/e0/librarian-refs: exported symbol NAMES per file.
+# Find a symbol here, then call map_expand("<file>") for signatures + line numbers, then view() the code.
+
+
+## packages/cli
+packages/cli/src/commands/_shared.ts: CliResult, Command
+packages/cli/src/commands/auth.ts: AuthCommandDeps, authUsage, authVerbs, resetPasswordCommand
+packages/cli/src/commands/backup.ts: backupCommand
+packages/cli/src/commands/export.ts: exportCommand
+packages/cli/src/commands/handoffs-list.ts: handoffsList
+packages/cli/src/commands/handoffs-purge.ts: handoffsPurge
+packages/cli/src/commands/handoffs-show.ts: handoffsShow
+packages/cli/src/commands/index.ts: handoffVerbs
+packages/cli/src/commands/migrate-data-dir.ts: migrateDataDirCommand
+packages/cli/src/commands/restore.ts: RestoreCommandDeps, restoreCommand
+packages/cli/src/parse-flags.ts: FlagMap, FlagValue, ParsedArgs, callerAgent, collectArray, flagString, parseFlags, parseNumber, readSummary
+packages/cli/src/prompt.ts: readHiddenLine
+packages/cli/src/runtime.ts: handoffsUsage, runCli, usage
+packages/cli/src/store.ts: createCliStore, resolveCliSecretKey
+
+## packages/cli/vitest.config.ts
+packages/cli/vitest.config.ts: default
+
+## packages/core
+packages/core/src/auth/agent-tokens.ts: AgentTokenMeta, CreatedAgentToken, createAgentToken, listAgentTokens, revokeAgentToken, verifyAgentToken
+packages/core/src/auth/auth-config.ts: AuthConfig, AuthMethod, AuthStatus, EnableAuthInput, EnableAuthResult, OAuthClient, OAuthProvider, deriveAuthSecret, enableAuth, getAuthConfig, getAuthStatus, isAuthConfigComplete, setEnabled, setOAuth, setOwner
+packages/core/src/auth/boot-credentials.ts: BootCredentialSignal, BootCredentialsInput, CredentialSource, ResolvedBootCredentials, resolveBootCredentials
+packages/core/src/auth/password.ts: LOCKOUT_KEY, LockoutState, OwnerAuthResult, PASSWORD_KEY, SettingsLike, assertPasswordPolicy, authenticateOwner, consumeSetupLink, getLockoutState, hasOwnerPassword, mintSetupLink, ownerPasswordUsername, readJsonSetting, resetLockout, setOwnerPassword, verifyOwnerPassword
+packages/core/src/backup/config.ts: BACKUP_BRANCH, BackupConfig, BackupConfigPatch, BackupConfigPatchSchema, BackupRemote, readBackupConfig, resolveBackupRemote, writeBackupConfig
+packages/core/src/backup/export.ts: ExportFormat, exportData
+packages/core/src/backup/restore-staging.ts: ApplyRestoreResult, PRE_RESTORE_BAK, RESTORE_FAILED_MARKER, RESTORE_MARKER, StageRestoreResult, applyPendingRestore, stageRestore
+packages/core/src/backup/run.ts: RunBackupResult, runBackup, runBackupTick
+packages/core/src/backup/runs.ts: BACKUP_RUNS_FILE, BackupRun, BackupRunStatus, BackupRunTrigger, FinishBackupRun, finishBackupRun, lastSuccessfulBackupRun, latestTerminalBackupRun, listBackupRuns, reconcileStaleBackupRuns, startBackupRun
+packages/core/src/backup/sync/github-config.ts: GithubSyncConfig, githubRepoSlugError, isValidGithubRepoSlug, resolveGithubSyncConfig
+packages/core/src/caller-audit.ts: CallerIdAudit, CallerIdGroup, auditCallerIds
+packages/core/src/caller-backfill.ts: BackfillChange, BackfillOptions, BackfillSection, CallerBackfillReport, backfillCallerIds
+packages/core/src/caller-identity.ts: ActorKind, CallerAliasMap, CallerRole, ResolveCallerInput, ResolvedCaller, SYSTEM_ACTOR_IDS, actorKind, isReservedId, normaliseCallerId, resolveCaller, toCanonicalId
+packages/core/src/constants.ts: DEFAULT_AGENT_ID, NormalizedMemoryInput, asArray, makeId, normalizeEnum, normalizeMemoryInput, normalizeString, nowIso
+packages/core/src/curator-addendum.ts: ADDENDUM_MAX_BYTES, AddendumStore, CuratorJob, JobAddendum, LEGACY_PROMPT_ADDENDUM_KEY, migrateCuratorAddendum, readJobAddendum, setJobAddendum
+packages/core/src/curator-apply-policy.ts: APPLY_CONFIDENCE_THRESHOLD_KEY, ApplyDecision, ApplyDecisionInput, CuratorOperationType, DEFAULT_APPLY_CONFIDENCE_THRESHOLD, decideApplication, readApplyConfidenceThreshold, writeApplyConfidenceThreshold
+packages/core/src/curator-consumers.ts: CURATOR_CONSUMERS, ConsumerConfig, ConsumerConfigPatch, ConsumerConfigPatchSchema, CuratorConsumer, LlmConsumer, migrateLegacyCuratorLlm, readConsumerConfig, resolveConsumerToken, writeConsumerConfig
+packages/core/src/curator-pause.ts: CURATOR_PAUSE_KEY, CURATOR_PAUSE_TTL_MS, isCuratorPausedForRestore, pauseCuratorForRestore, resumeCuratorAfterRestore
+packages/core/src/curator-prompt.ts: CURATOR_PROMPT_VERSION, CuratorPromptInput, buildBaseCuratorPrompt, buildCuratorPrompt
+packages/core/src/formatters/index.ts: FormatRecallOptions, RecallItem, formatRecall
+packages/core/src/formatters/memory-diff.ts: DiffableMemory, unifiedMemoryDiff
+packages/core/src/grooming-apply.ts: ApplyDeps, ApplyStore, ApplySummary, applyOperations
+packages/core/src/grooming-chat.ts: BuildGroundedMessagesInput, ChatGroomingOp, ChatGroundingMemory, ChatIntakeOp, ChatJob, ChatJobHistory, ChatMemoryGrounding, ChatResponse, ProposedAction, ProposedActionSchema, RunChatTurnInput, buildGroundedMessages, inferChatJob, parseChatOutput, runChatTurn
+packages/core/src/grooming-config.ts: GROOMING_ENABLED_KEY, GroomingConfig, GroomingConfigPatch, GroomingConfigPatchSchema, LAST_SCHEDULED_GROOM_KEY, LEGACY_GROOMING_ENABLED_KEY, LEGACY_SCHEDULE_KEYS, findLegacyScheduleKeys, migrateGroomingSchedule, migrateJobEnablement, readGroomingConfig, readLastScheduledGroomAt, writeGroomingConfig, writeLastScheduledGroomAt
+packages/core/src/grooming-enqueue.ts: GroomingTrigger, RunDueCurationOptions, RunDueCurationSummary, runDueCuration
+packages/core/src/grooming-evidence.ts: EvidenceSlice, GroomingMemoryRecord, GroomingMemorySource, GroomingTombstoneRecord, MemoryEvidenceBundle, MemoryEvidenceCaps, MemoryEvidenceItem, SliceKind, TombstoneItem, gatherMemoryEvidence
+packages/core/src/grooming-fingerprint.ts: TombstoneRef, contentFingerprint, curationContentFingerprint, curationNormalizedTitle, matchesTombstone, normalizeForFingerprint, normalizedTitle
+packages/core/src/grooming-llm-client.ts: LlmClient, LlmClientConfig, LlmClientDeps, LlmClientError, LlmCompletion, LlmCompletionRequest, LlmErrorKind, LlmMessage, LlmRole, LlmUsage, createGroomingLlmClient
+packages/core/src/grooming-output.ts: GroomingMemoryInput, GroomingMemoryPatch, GroomingOperation, GroomingOperationSchema, ParsedGroomingOutput, RejectedOperation, parseGroomingOutput
+packages/core/src/grooming-prepass.ts: PrepassFinding, PrepassFindingKind, PrepassResult, deterministicPrepass
+packages/core/src/grooming-redaction.ts: RedactionResult, redactSecrets
+packages/core/src/grooming-schedule.ts: ScheduleSpec, isIntakeSweepDue, isScheduleDue, nextScheduleFire
+packages/core/src/grooming-source-vault.ts: GroomingVaultMemoryReader, createVaultGroomingMemorySource
+packages/core/src/grooming-tick.ts: GroomingTickOptions, GroomingTickResult, GroomingTickSkipReason, ScheduledGroomingOptions, ScheduledGroomingResult, ScheduledGroomingSkipReason, runGroomingTick, runScheduledGrooming
+packages/core/src/grooming-trigger.ts: GroomingTriggerDecision, GroomingTriggerInputs, MaybeTriggerGroomingOptions, MaybeTriggerGroomingResult, evaluateGroomingTrigger, maybeTriggerGroomingAfterIntake
+packages/core/src/grooming-validate.ts: OperationOutcome, ValidatedOperation, ValidationContext, validateOperations
+packages/core/src/grooming-worker.ts: RunCurationCaps, RunCurationOptions, runCuration
+packages/core/src/intake-config.ts: INTAKE_ENABLED_KEY, INTAKE_INTERVAL_MINUTES_KEY, IntakeConfig, IntakeConfigPatch, IntakeConfigPatchSchema, LAST_INTAKE_SWEEP_KEY, isIntakeEnabled, readIntakeInterval, readLastIntakeSweepAt, setIntakeEnabled, writeIntakeInterval, writeLastIntakeSweepAt
+packages/core/src/intake-tick.ts: IntakeTickOptions, IntakeTickResult, IntakeTickSkipReason, runIntakeTick
+packages/core/src/intake/apply.ts: ApplyIntakeDeps, INTAKE_OPERATION_OF, IntakeApplyStore, IntakeOutcome, IntakeStoredMemory, applyIntakeJudgment
+packages/core/src/intake/decision-log.ts: IntakeLogger, LogErrorSink, completeIntakeRun, failIntakeRun, openIntakeRun, recordIntakeDecision
+packages/core/src/intake/edit.ts: augmentBody, preservesOriginal
+packages/core/src/intake/intake.ts: IntakeInboxItemDeps, IntakeResult, intakeInboxItem
+packages/core/src/intake/judge-step.ts: JudgeSubmissionDeps, JudgeSubmissionInput, JudgeSubmissionResult, judgeSubmission
+packages/core/src/intake/judge.ts: IntakeJudgment, IntakeJudgmentSchema, ParsedIntakeJudgment, parseIntakeJudgment
+packages/core/src/intake/navigate.ts: IntakeCandidates, IntakeTocEntry, NavigateDeps, NavigateOptions, navigateInbox
+packages/core/src/intake/sweep.ts: IntakeSweepDeps, SweepSummary, runIntakeSweep
+packages/core/src/llm-connection.ts: LlmConnection, LlmConnectionKeys, LlmConnectionPatch, LlmConnectionPatchSchema, LlmConnectionReader, LlmConnectionWriter, llmConnectionKeys, readLlmConnection, resolveLlmToken, writeLlmConnection
+packages/core/src/llm-providers.ts: LlmProvider, LlmProviderInput, LlmProviderInputSchema, LlmProviderPatch, LlmProviderPatchSchema, addProvider, deleteProvider, getProvider, listProviderIds, listProviders, resolveProviderToken, updateProvider
+packages/core/src/migrate-data-dir.ts: FRONTMATTER_SWEEP_COMMIT_MESSAGE, LegacyArtifactReport, MigrateDataDirOptions, MigrateDataDirReport, RETIRED_CURATOR_NOTE_FIELDS, RETIRED_FRONTMATTER_FIELDS, RemovedSettingReport, checkDataDirMigration, formatByteSize, migrateDataDir
+packages/core/src/primer.ts: DEFAULT_PRIMER, LEGACY_AWARENESS_PRIMER_KEY, LEGACY_WORKING_STYLE_KEY, PRIMER_MAX_BYTES, PRIMER_PATH, PrimerStore, readPrimer, seedPrimer, setPrimer
+packages/core/src/schemas/common.ts: Confidence, ConfidenceSchema, DEFAULT_AGENT_ID, IdSchema, IsoTimestampSchema, MemoryStatus, MemoryStatusSchema
+packages/core/src/schemas/handoff.ts: ClaimHandoffInput, ClaimHandoffInputSchema, ClaimHandoffOutput, ClaimHandoffOutputSchema, HANDOFF_REQUIRED_HEADINGS, HandoffSummary, HandoffSummarySchema, ListHandoffsInput, ListHandoffsInputSchema, ListHandoffsOutput, ListHandoffsOutputSchema, StoreHandoffInput, StoreHandoffInputSchema, StoreHandoffOutput, StoreHandoffOutputSchema
+packages/core/src/schemas/memory.ts: CuratorNote, CuratorNoteSchema, Memory, MemoryInput, MemoryInputSchema, MemoryPatch, MemoryPatchSchema, MemorySchema
+packages/core/src/secret-crypto.ts: FileIo, LoadedSecretKey, decryptSecret, encryptSecret, loadOrCreateSecretKeyFile, resolveOptionalSecretKey, resolveSecretKey, writeSecretKeyFile
+packages/core/src/serial-scheduler.ts: SerialScheduler, SerialSchedulerOptions, createSerialScheduler
+packages/core/src/server-autoupdate-config.ts: AUTOUPDATE_CADENCES, AutoUpdateCadence, DEFAULT_AUTOUPDATE_CADENCE, SERVER_AUTOUPDATE_CADENCE_KEY, SERVER_AUTOUPDATE_ENABLED_KEY, SERVER_AUTOUPDATE_LAST_RUN_KEY, isAutoUpdateCadence, isAutoUpdateDue, isAutoUpdateEnabled, readAutoUpdateCadence, readLastAutoUpdateAt, setAutoUpdateCadence, setAutoUpdateEnabled, writeLastAutoUpdateAt
+packages/core/src/store/corpus-index.ts: CorpusIndex, CorpusIndexOptions, RecallMemoriesDeps, RecallMemoriesOptions, ReferenceHit, SearchReferencesOptions, buildCorpusIndex, recallMemories, searchReferences
+packages/core/src/store/corpus/frontmatter.ts: CorpusDocument, CorpusFrontmatter, CorpusFrontmatterSchema, parseDocument, serializeDocument
+packages/core/src/store/corpus/inbox.ts: InboxDeps, InboxItem, InboxItemRef, InboxSubmissionHints, WriteInboxOptions, claimInboxItem, completeInboxItem, listInbox, parseInboxItem, releaseStaleClaims, serializeInboxItem, writeInbox
+packages/core/src/store/corpus/link-integrity.ts: relinkVault
+packages/core/src/store/corpus/vault-links.ts: VaultLinkIndex, VaultLinkIndexOptions, buildVaultLinkIndex
+packages/core/src/store/corpus/vault.ts: Vault, VaultOptions, createVault, resolveVaultPath
+packages/core/src/store/corpus/wikilink.ts: Wikilink, parseWikilinks, renameWikilinkTarget
+packages/core/src/store/curation-types.ts: CompleteCurationRunInput, CreateCurationRunInput, CurationOperation, CurationRun, CurationStore, FailCurationRunInput, ListCurationRunsInput, RecordCurationOperationInput
+packages/core/src/store/git/git-history.ts: CommitDiff, CommitDiffFile, FileCommit, GitHashError, GitHistory, GitHistoryFileDiffOptions, VaultCommit, assertCommitHash, createGitHistory
+packages/core/src/store/git/git-ops.ts: GitOps, createGitOps
+packages/core/src/store/git/sync-git-ops.ts: GitPushAuth, SyncGitOps, cloneVaultBackup, createSyncGitOps
+packages/core/src/store/handoff-types.ts: ClaimedBy, HandoffAlreadyClaimedError, HandoffDetail, HandoffNotFoundError, HandoffStore, ListHandoffsContext, StoreHandoffContext
+packages/core/src/store/index/caching-embedder.ts: createCachingEmbedder
+packages/core/src/store/index/embedding-cache.ts: CachedChunkVector, EmbeddingCache, EmbeddingCacheOptions, contentSha, createEmbeddingCache, embedChunksWithCache
+packages/core/src/store/index/hybrid-index.ts: Embedder, HybridHit, HybridIndex, buildHybridIndex, createHashEmbedder
+packages/core/src/store/index/keyword-index.ts: KeywordHit, KeywordIndex, buildKeywordIndex
+packages/core/src/store/index/link-graph.ts: LinkGraph, LinkGraphOptions, buildLinkGraph
+packages/core/src/store/index/llama-embedder.ts: EmbeddingModel, LlamaEmbedderOptions, createLlamaEmbedder, truncateToTokenLimit
+packages/core/src/store/index/recall.ts: RecallDeps, RecallOptions, RecalledDoc, recallFromIndex
+packages/core/src/store/index/reference-chunker.ts: ChunkOptions, DEFAULT_CHUNK_OVERLAP_CHARS, DEFAULT_MAX_CHUNK_CHARS, ReferenceChunk, chunkReference
+packages/core/src/store/index/reference-section.ts: extractRelevantSection
+packages/core/src/store/index/resolve-embedder.ts: ResolveEmbedderOptions, resolveEmbedder
+packages/core/src/store/index/vector-index.ts: VectorHit, VectorIndex, buildVectorIndex, cosineSimilarity
+packages/core/src/store/intake-types.ts: CompleteIntakeRunInput, CreateIntakeRunInput, FailIntakeRunInput, IntakeOperation, IntakeRun, IntakeStore, ListIntakeRunsInput, RecordIntakeOperationInput
+packages/core/src/store/librarian-store.ts: AddendumRecord, IntakeInboxOptions, LibrarianStore, LibrarianStoreOptions, RollbackAddendumResult, VaultActivityEntry, addendumPath, createLibrarianStore, resolveDataDir
+packages/core/src/store/markdown/handoff-doc.ts: parseHandoffDocument, serializeHandoffDocument
+packages/core/src/store/markdown/markdown-handoff-store.ts: MarkdownHandoffStoreDeps, createMarkdownHandoffStore
+packages/core/src/store/markdown/markdown-memory-store.ts: MarkdownMemoryStoreDeps, createMarkdownMemoryStore
+packages/core/src/store/markdown/memory-doc.ts: parseMemoryDocument, serializeMemoryDocument
+packages/core/src/store/memory-context.ts: formatContextPackage, uniqueById
+packages/core/src/store/memory-patch.ts: cleanPatch
+packages/core/src/store/memory-routing.ts: MemoryWriteVerdict, routeMemoryWrite
+packages/core/src/store/memory-tokenize.ts: tokenize
+packages/core/src/store/memory-types.ts: Memory, MemoryFlag, MemoryStore
+packages/core/src/store/merge-memory.ts: MergeMemoryRequest, MergeMemoryStore, mergeMemory
+packages/core/src/store/settings-types.ts: SettingMeta, SettingsStore
+packages/core/src/store/sidecar/curation-store.ts: JsonCurationStoreDeps, createJsonCurationStore
+packages/core/src/store/sidecar/intake-store.ts: INTAKE_RUNS_FILE, JsonIntakeStoreDeps, LEGACY_INTAKE_RUNS_FILE, createJsonIntakeStore, resolveIntakeRunsPath
+packages/core/src/store/sidecar/settings-store.ts: JsonSettingsStoreDeps, createJsonSettingsStore
+packages/core/src/store/split-memory.ts: SplitMemoryRequest, SplitMemoryStore, SplitReplacement, splitMemory
+packages/core/src/store/vault-files.ts: VaultFileExistsError, VaultFileKind, VaultFileNotFoundError, VaultFileRead, VaultFileStore, VaultFileStoreDeps, VaultPathError, VaultTreeNode, VaultValidationError, VaultWriteConflictError, assertVaultFilePath, createVaultFileStore, validateVaultFile, vaultFileKind
+packages/core/src/store/vault-restore.ts: CurationRunInFlightError, VaultCommitSource, VaultRestoreDeps, VaultRestoreError, VaultRestoreInProgressError, VaultRestoreOptions, VaultRestoreResult, VaultRestoreUnknownCommitError, classifyVaultCommit, preRestoreTagName, restoreVaultToCommit
+packages/core/src/transcript-buffer.ts: TRANSCRIPTS_DIR, endedMarkerPath, sanitizeConvId, transcriptBufferPath, transcriptProcessingPath, transcriptsDir
+packages/core/src/transcript-extract.ts: ExtractTranscriptFactsDeps, extractTranscriptFacts, parseExtractedFacts
+packages/core/src/transcript-sweep.ts: DEFAULT_TRANSCRIPT_IDLE_MS, DEFAULT_TRANSCRIPT_MAX_BYTES, DEFAULT_TRANSCRIPT_REAPER_TTL_MS, TranscriptSweepOptions, TranscriptSweepSummary, runTranscriptSweepTick
+
+## packages/core/vitest.config.ts
+packages/core/vitest.config.ts: default
+
+## packages/installer-cli
+packages/installer-cli/src/archive.ts: extractAdapterSubtree
+packages/installer-cli/src/commands/install.ts: InstallDeps, InstallOutcome, runInstall
+packages/installer-cli/src/commands/shared.ts: messageOf, resolveNamed, toHarnessConfig
+packages/installer-cli/src/commands/uninstall.ts: UninstallDeps, UninstallOutcome, runUninstall
+packages/installer-cli/src/commands/update.ts: UpdateDeps, UpdateOutcome, runUpdate
+packages/installer-cli/src/config.ts: LibrarianConfig, RedactedConfig, SetConfigInput, deriveServerUrl, formatConfig, readConfig, redact, setConfig
+packages/installer-cli/src/doctor.ts: ProbeResult, ServerProbe, doctor, resetServerProbe, setServerProbe
+packages/installer-cli/src/env.ts: EnvValues, Shell, applyShellBlock, detectShell, readEnvFile, removeShellBlock, writeEnvFile
+packages/installer-cli/src/exec.ts: RunOptions, RunResult, Runner, resetRunner, run, setRunner, which
+packages/installer-cli/src/harnesses/claude.ts: claude
+packages/installer-cli/src/harnesses/cli.ts: HARNESS_CLI
+packages/installer-cli/src/harnesses/codex.ts: CODEX_CAPTURE_PINNED_REF, CaptureFetcher, codex, resetCodexCaptureFetcher, setCodexCaptureFetcher
+packages/installer-cli/src/harnesses/hermes.ts: AdapterFetcher, PINNED_REF, hermes, resetAdapterFetcher, setAdapterFetcher
+packages/installer-cli/src/harnesses/index.ts: HARNESS_IDS, allHarnesses, isHarnessId, registry
+packages/installer-cli/src/harnesses/opencode.ts: CaptureFetcher, OPENCODE_CAPTURE_PINNED_REF, opencode, resetOpencodeCaptureFetcher, setOpencodeCaptureFetcher
+packages/installer-cli/src/harnesses/pi.ts: pi
+packages/installer-cli/src/harnesses/types.ts: DetectResult, HarnessConfig, HarnessId, HarnessModule, NotImplemented
+packages/installer-cli/src/machine.ts: hostname, machineId
+packages/installer-cli/src/parse-args.ts: FlagMap, FlagValue, ParsedArgs, flagBool, flagString, parseArgs
+packages/installer-cli/src/paths.ts: bashRcPath, codexCaptureDir, codexConfigPath, codexHooksPath, envFilePath, fishConfPath, hermesConfigPath, hermesHomeDir, hermesPluginDir, homeDir, librarianDir, machineIdPath, opencodeCaptureDir, opencodeConfigPath, resetHomeOverride, setHomeOverride, zshRcPath
+packages/installer-cli/src/prompt.ts: HarnessChoice, MissingValueError, PromptFn, PromptTextOptions, Prompter, PrompterOptions, createPrompter, resolveSelection
+packages/installer-cli/src/runtime.ts: CliResult, RuntimeOptions, runCli, usage
+packages/installer-cli/src/semver.ts: compareVersions, isBehind
+packages/installer-cli/src/server/admin.ts: ADMIN_VERBS, AdminError, AdminOptions, AdminResult, AdminVerb, runAdmin
+packages/installer-cli/src/server/autoupdate.ts: AUTOUPDATE_SERVICE_NAME, AUTOUPDATE_TIMER_NAME, AutoUpdateError, AutoUpdateOptions, AutoUpdateResult, CRON_MARKER, EnableOptions, MACOS_NOTICE, RunOptions, RunningConfig, ServiceUnitInput, UNIT_DESCRIPTION_MARKER, autoUpdateLockPath, autoUpdateStatus, cronLine, disableAutoUpdate, enableAutoUpdate, generateServiceUnit, generateTimerUnit, readRunningConfig, runAutoUpdate, servicePath, stampRunInServer, timerPath, uninstallAutoUpdate, writeRunningConfig
+packages/installer-cli/src/server/boot.ts: BootError, BootOptions, BootResult, MACOS_NOTICE, UNIT_NAME, UnitInput, disableBoot, enableBoot, generateUnit, unitPath
+packages/installer-cli/src/server/deploy-state.ts: DeployState, deployStatePath, readDeployState, writeDeployState
+packages/installer-cli/src/server/docker.ts: InteractiveRunner, StreamHandlers, Streamer, resetInteractiveRunner, resetRunner, resetStreamer, run, runInteractive, setInteractiveRunner, setRunner, setStreamer, stream, which
+packages/installer-cli/src/server/down.ts: DownError, DownOptions, DownResult, runDown
+packages/installer-cli/src/server/index.ts: SERVER_SUBCOMMANDS, ServerSubcommand, isServerSubcommand, serverUsage
+packages/installer-cli/src/server/logs.ts: LogsError, LogsOptions, LogsResult, LogsService, runLogs
+packages/installer-cli/src/server/preflight.ts: PreflightError, PreflightOptions, preflight
+packages/installer-cli/src/server/redact.ts: redactSecrets
+packages/installer-cli/src/server/status.ts: ServerStatusOptions, ServerStatusResult, serverStatus
+packages/installer-cli/src/server/up.ts: ALL_INTERFACES, CONTAINER_NAME, DEFAULT_DATA_VOLUME, DEPLOY_ENV_FILE, DeployEnvInput, HealthWaitOptions, LOCALHOST, REPO_URL, RunArgsInput, SAVE_KEY_WARNING, SecretKeyMinter, Sleep, TokenMinter, UpDeps, UpError, UpOptions, UpResult, buildRunArgs, checkoutRef, deployEnvFilePath, dirOwner, mintAgentToken, mintSecretKey, readDeployEnvFile, resetSecretKeyMinter, resetSleep, resetTokenMinter, runUp, setSecretKeyMinter, setSleep, setTokenMinter, waitForHealthy, writeDeployEnvFile
+packages/installer-cli/src/server/update.ts: UpdateError, UpdateOptions, UpdateResult, runUpdate
+packages/installer-cli/src/status.ts: LatestFetcher, fetchLatestVersion, resetLatestFetcher, setLatestFetcher, status
+packages/installer-cli/src/version.ts: cliVersion
+
+## packages/installer-cli/tests/helpers.ts
+packages/installer-cli/tests/helpers.ts: FakeRunner, FakeStreamer, RunCall, StreamCall, useOfflineCodexCapture, useOfflineOpencodeCapture, withTempHome
+
+## packages/installer-cli/tests/prompter.ts
+packages/installer-cli/tests/prompter.ts: FakePrompter, FakePrompterScript
+
+## packages/installer-cli/vitest.config.ts
+packages/installer-cli/vitest.config.ts: default
+
+## packages/intake-eval
+packages/intake-eval/src/baseline.ts: BASELINE_METRICS, Baseline, BaselineMetric, BaselineSchema, DEFAULT_TOLERANCE, GateResult, Regression, baselineFromReport, compareToBaseline
+packages/intake-eval/src/cli/run-command.ts: ENV_ENDPOINT, ENV_TOKEN, RunCommandDeps, RunCommandFlags, RunCommandResult, parseRunFlags, runEvalCommand
+packages/intake-eval/src/fake-llm.ts: ScriptedJudgment, scriptedLlmClient
+packages/intake-eval/src/fixture.ts: INTAKE_SCENARIOS, IntakeCorpusDoc, IntakeFixtureEntry, IntakeFixtureEntrySchema, IntakeFixtureFile, IntakeFixtureFileSchema, IntakeScenario, JUDGE_ACTIONS, ROUTING_DECISIONS
+packages/intake-eval/src/index.ts: loadSeedFixture
+packages/intake-eval/src/metrics.ts: EvalReport, RoutedPlan, SampleOutcome, SampleResult, ScenarioBreakdown, scoreSample, summarize
+packages/intake-eval/src/run.ts: RunIntakeEvalOptions, runIntakeEval
+
+## packages/intake-eval/vitest.config.ts
+packages/intake-eval/vitest.config.ts: default
+
+## packages/mcp-server
+packages/mcp-server/src/github-release.ts: LatestRelease, LatestReleaseStatus, __resetLatestReleaseCacheForTests, getLatestRelease
+packages/mcp-server/src/http/auth.ts: AgentTokensError, AuthConfig, AuthResult, AuthSurface, authenticateMcp, isAllowedOrigin, parseAgentTokenMap, parseCsv, resolveAllowNoAuth, timingSafeEqual
+packages/mcp-server/src/http/routes.ts: RouteDeps, RouteSurface, createRouteHandler
+packages/mcp-server/src/http/server.ts: HttpServerOptions, createHttpServer
+packages/mcp-server/src/http/transcript-intake.ts: TRANSCRIPT_HARD_MAX_BYTES, TranscriptIntakePayload, TranscriptIntakeResult, TranscriptTurn, handleTranscriptIntake
+packages/mcp-server/src/intake-config.ts: isLegacyIntakeEnvSet, legacyIntakeEnvValue
+packages/mcp-server/src/logging.ts: createLogger, logger
+packages/mcp-server/src/mcp/dispatch.ts: dispatchMcp
+packages/mcp-server/src/mcp/result.ts: textResult
+packages/mcp-server/src/mcp/rpc.ts: handleMcpMessage, handleMcpPayload
+packages/mcp-server/src/mcp/tool.ts: McpTextContent, McpTextResult, ToolContext, ToolDefinition, ToolHandler
+packages/mcp-server/src/mcp/tools/claim-handoff.ts: default
+packages/mcp-server/src/mcp/tools/flag-memory.ts: default
+packages/mcp-server/src/mcp/tools/index.ts: tools, toolsByName
+packages/mcp-server/src/mcp/tools/list-handoffs.ts: default
+packages/mcp-server/src/mcp/tools/recall.ts: default
+packages/mcp-server/src/mcp/tools/remember.ts: default
+packages/mcp-server/src/mcp/tools/schemas.ts: memoryInputSchema
+packages/mcp-server/src/mcp/tools/search-references.ts: default
+packages/mcp-server/src/mcp/tools/store-handoff.ts: default
+packages/mcp-server/src/mcp/visibility.ts: scopeAgentArgs, visibleResourceMemories
+packages/mcp-server/src/trpc/activity.ts: RESTORE_CONFIRMATION_PHRASE, activityRouter
+packages/mcp-server/src/trpc/addendum.ts: addendumRouter
+packages/mcp-server/src/trpc/auth.ts: authRouter
+packages/mcp-server/src/trpc/autoupdate.ts: autoupdateRouter
+packages/mcp-server/src/trpc/awareness.ts: awarenessRouter
+packages/mcp-server/src/trpc/backup.ts: backupRouter
+packages/mcp-server/src/trpc/context.ts: BuildChatClient, TrpcContext, TrpcContextDeps, TrpcRole, createContextFactory
+packages/mcp-server/src/trpc/grooming.ts: groomingRouter
+packages/mcp-server/src/trpc/handoffs.ts: handoffsRouter
+packages/mcp-server/src/trpc/health.ts: healthRouter
+packages/mcp-server/src/trpc/intake.ts: intakeRouter
+packages/mcp-server/src/trpc/llm-models.ts: ProbeResult, fetchProviderModels, probeProviderConnection
+packages/mcp-server/src/trpc/llm.ts: llmRouter
+packages/mcp-server/src/trpc/memories.ts: MemoryShape, memoriesRouter
+packages/mcp-server/src/trpc/router.ts: AppRouter, appRouter
+packages/mcp-server/src/trpc/tokens.ts: tokensRouter
+packages/mcp-server/src/trpc/trpc.ts: adminProcedure, createCallerFactory, publicProcedure, router
+packages/mcp-server/src/trpc/vault.ts: vaultRouter
+packages/mcp-server/src/version.ts: PACKAGE_VERSION
+
+## packages/mcp-server/vitest.config.ts
+packages/mcp-server/vitest.config.ts: default

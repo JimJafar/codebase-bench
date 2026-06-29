@@ -20,6 +20,11 @@ const OUT = arg("out");
 // --all maps every workspace member.
 const ALL = process.argv.includes("--all");
 const inScope = (relPath) => ALL || relPath.startsWith("packages/");
+// Two-level map (iter 2): also emit a names-only "level 1" prime — per file, just the
+// exported symbol NAMES (no signatures, no line numbers), comma-packed. The model uses
+// it as a cheap searchable index ("where is applyOperations?") then calls map_expand(file)
+// for the full signatures+lines on demand. Keeps the system-prompt floor small.
+const L1_OUT = arg("level1-out");
 
 // As-written parameter list: `(a: string, b?: number)` from syntax, truncated.
 function paramText(decl) {
@@ -63,11 +68,13 @@ const { project } = buildProject();
 // Collect: file -> [line]. Only files with at least one export. Skip test/spec files
 // (they aren't navigation targets for comprehension Qs and would bloat the map).
 const byFile = new Map();
+const namesByFile = new Map();
 for (const sf of project.getSourceFiles()) {
   const fp = sf.getFilePath();
   if (/\.(test|spec)\.[mc]?tsx?$/.test(fp) || /\/__tests__\//.test(fp)) continue;
   const exported = sf.getExportedDeclarations();
   const lines = [];
+  const names = [];
   const seen = new Set();
   for (const [name, decls] of exported) {
     for (const decl of decls) {
@@ -79,10 +86,11 @@ for (const sf of project.getSourceFiles()) {
       let ln = 0; try { ln = decl.getStartLineNumber(); } catch {}
       const tag = ln ? `L${String(ln).padStart(4)} ` : "      ";
       try { lines.push("  " + tag + sig(name, decl)); } catch { lines.push(`  ${tag}export ${name}`); }
+      if (!names.includes(name)) names.push(name);
     }
   }
   const r = rel(fp);
-  if (lines.length && inScope(r)) byFile.set(r, lines.sort());
+  if (lines.length && inScope(r)) { byFile.set(r, lines.sort()); namesByFile.set(r, names.sort()); }
 }
 
 // Group by package for readability; sort files within.
@@ -103,5 +111,22 @@ const text = out.join("\n") + "\n";
 
 const approxTokens = Math.round(text.length / 4);
 if (OUT) { writeFileSync(OUT, text); process.stderr.write(`wrote ${OUT}\n`); }
-else process.stdout.write(text);
+else if (!L1_OUT) process.stdout.write(text);
 process.stderr.write(`[map] files=${files.length} chars=${text.length} ~tokens=${approxTokens}\n`);
+
+// Level-1 names-only prime (two-level map).
+if (L1_OUT) {
+  const l1 = [];
+  l1.push(`# Repo index (level 1) — ${rel(REPO_ROOT) || REPO_ROOT}: exported symbol NAMES per file.`);
+  l1.push(`# Find a symbol here, then call map_expand("<file>") for signatures + line numbers, then view() the code.`);
+  l1.push("");
+  let pkg = null;
+  for (const f of files) {
+    const p = f.split("/src/")[0];
+    if (p !== pkg) { l1.push(`\n## ${p}`); pkg = p; }
+    l1.push(`${f}: ${namesByFile.get(f).join(", ")}`);
+  }
+  const l1text = l1.join("\n") + "\n";
+  writeFileSync(L1_OUT, l1text);
+  process.stderr.write(`[map-l1] wrote ${L1_OUT} chars=${l1text.length} ~tokens=${Math.round(l1text.length / 4)}\n`);
+}

@@ -1,0 +1,131 @@
+Now I have the full picture. Let me provide a comprehensive answer.
+
+---
+
+## The Curator's Job
+
+The curator is an LLM-driven agent that maintains a single owner's long-term memory store. It operates in **two modes** using a **unified prompt** (`buildCuratorPrompt` in `curator-prompt.ts`):
+
+### Intake mode
+A single new inbox submission arrives. The curator evaluates it against existing memory candidates (recall results) and a corpus table-of-contents, then emits **one judgment** about how the submission fits.
+
+### Grooming mode
+A slice of existing memories is reviewed. The curator emits a **batch of operations** to improve the corpus: merge near-duplicates, archive obsolete memories, split overloaded ones, correct stale ones.
+
+Both modes share the same system-prompt core (the `CORE` constant in `curator-prompt.ts`), the same six-operation vocabulary, and the same apply decision function.
+
+---
+
+## The Six Operation Types
+
+The unified vocabulary is `CuratorOperationType` in `curator-apply-policy.ts` (line 22):
+
+```ts
+export type CuratorOperationType = "create" | "update" | "merge" | "split" | "archive" | "noop";
+```
+
+Intake's wire-level actions (`augment`, `supersede`) map onto this vocabulary via `INTAKE_OPERATION_OF` in `intake/apply.ts` (line 100):
+
+```ts
+export const INTAKE_OPERATION_OF: Record<IntakeJudgment["action"], CuratorOperationType> = {
+  create: "create",
+  augment: "update",
+  supersede: "update",
+  archive: "archive",
+  split: "split",
+  noop: "noop",
+};
+```
+
+---
+
+## Per-Operation Breakdown
+
+### (a) Schemas
+
+**Grooming** — `GroomingOperationSchema` in `grooming-output.ts` (line 92), a Zod discriminated union:
+
+| Operation | Schema | Definition lines |
+|-----------|--------|-----------------|
+| `noop` | `NoopSchema` | L52–57: `{ type: "noop", source_memory_ids: string[], rationale, confidence }` |
+| `archive` | `ArchiveSchema` | L58–63: `{ type: "archive", source_memory_ids: string[].min(1), rationale, confidence }` |
+| `update` | `UpdateSchema` | L64–70: `{ type: "update", source_memory_id: string, patch: GroomingMemoryPatch, rationale, confidence }` |
+| `merge` | `MergeSchema` | L71–77: `{ type: "merge", source_memory_ids: string[].min(2), replacement: GroomingMemoryInput, rationale, confidence }` |
+| `split` | `SplitSchema` | L78–84: `{ type: "split", source_memory_id: string, replacements: GroomingMemoryInput[].min(2), rationale, confidence }` |
+| `create` | `CreateSchema` | L85–90: `{ type: "create", memory: GroomingMemoryInput, rationale, confidence }` |
+
+All use `z.strictObject` — any unexpected field is rejected. `GroomingMemoryInput` (L27–34) is a strict subset: `title`, `body`, `visibility` (literal `"common"`), optional `applies_to`, `confidence`, `tags`. No `agent_id`, no `status`, no `curator_note`.
+
+**Intake** — `IntakeJudgmentSchema` in `intake/judge.ts` (line 85), a Zod discriminated union:
+
+| Action | Schema | Definition lines |
+|--------|--------|-----------------|
+| `create` | `CreateJudgment` | L21–28: `{ action: "create", title, body, tags, rationale, confidence }` |
+| `augment` | `AugmentJudgment` | L30–36: `{ action: "augment", target_id, addition, rationale, confidence }` |
+| `supersede` | `SupersedeJudgment` | L38–45: `{ action: "supersede", target_id, title, body, rationale, confidence }` |
+| `archive` | `ArchiveJudgment` | L47–52: `{ action: "archive", target_id, rationale, confidence }` |
+| `noop` | `NoopJudgment` | L54–58: `{ action: "noop", rationale, confidence }` |
+| `split` | `SplitJudgment` | L69–83: `{ action: "split", target_id, replacements: [{title, body, tags}].min(2), rationale, confidence }` |
+
+---
+
+### (b) Hard Guards in `validateOperations`
+
+The function `validateOperations` in `grooming-validate.ts` (line 77) runs five context-dependent gates on each schema-valid operation. These are the **hard guards** — enforced in code regardless of confidence or addendum:
+
+| # | Guard | What it checks | Reject reason |
+|---|-------|---------------|---------------|
+| 1 | **Referential** (L115–117) | Every `source_memory_id` / `source_memory_ids` must exist in the evidence bundle's `items` map | `"references a memory not in the evidence"` |
+| 2 | **Proposed-source** (L121–125) | Mutating ops (`archive`, `update`, `merge`, `split` — per `MUTATES_SOURCE` set at L70–75) may not target a memory with `status: "proposed"` | `"operates on a proposed memory"` |
+| 3 | **Slice-boundary** (L130–132) | An `update` may not include `visibility` in its patch (checked by `patchTouchesBoundary` at L217–219) | `"would change a slice-boundary field (visibility)"` |
+| 4 | **Secret** (L135–138) | New memories from `create`/`merge`/`split` (via `newMemoriesOf` at L176–187) and `update` patches must not contain secret-looking content (checked by `redactSecrets` count > 0) | `"contains secret-looking material"` |
+| 5 | **Empty / Duplicate / Resurrection** (L142–152) | The **resulting content** (for `update`, the patch merged over existing — `resultingContent` at L196–212) must: (a) have non-empty title and body, (b) not fingerprint-match any active memory outside its own sources (`duplicatesActive` at L241–250), (c) not match any tombstone (`matchesTombstone` from `grooming-fingerprint.ts`) | `"would create an empty memory"`, `"would duplicate an active memory"`, `"would resurrect archived content"` |
+
+On acceptance, the operation is tagged `targetRequiresApproval` based on `touchesProtected` (L260–276): any op that references a source with `requiresApproval: true` is flagged.
+
+---
+
+### (c) What `decideApplication` Does
+
+The single apply rule is `decideApplication` in `curator-apply-policy.ts` (line 39):
+
+```ts
+export function decideApplication(input: ApplyDecisionInput): ApplyDecision {
+  if (input.operation === "noop") return "skip";
+  if (input.forceProposal === true) return "propose";
+  if (input.targetRequiresApproval) return "propose";
+  if (input.operation === "archive" || input.operation === "split") return "propose";
+  return input.confidence >= input.threshold ? "apply" : "propose";
+}
+```
+
+| Operation | Decision | Rationale |
+|-----------|----------|-----------|
+| `noop` | **`"skip"`** | Changes nothing — no work to do |
+| `archive` | **`"propose"`** (always) | Destroys information — always requires human review |
+| `split` | **`"propose"`** (always) | Restructures information — always requires human review |
+| `create` | **`"apply"`** if `confidence >= threshold` (default 0.8), else **`"propose"`** | Non-destructive; auto-applies at sufficient confidence |
+| `update` | **`"apply"`** if `confidence >= threshold`, else **`"propose"`** | Non-destructive; auto-applies at sufficient confidence |
+| `merge` | **`"apply"`** if `confidence >= threshold`, else **`"propose"`** | Non-destructive (archives sources atomically); auto-applies at sufficient confidence |
+
+**Overrides that force `"propose"` regardless of operation type:**
+- `forceProposal: true` (intake-only, ADR 0004 submission-level hint)
+- `targetRequiresApproval: true` (any op touching a protected memory)
+
+---
+
+## Why Intake and Grooming Converge
+
+The convergence is architectural, driven by **rethink D13** and **rethink T8**:
+
+1. **One apply rule** — `decideApplication` in `curator-apply-policy.ts` is the **single** function that produces every `apply`/`propose`/`skip` verdict in the system. Both `applyIntakeJudgment` (line 163 in `intake/apply.ts`) and `applyOperations` (line 109 in `grooming-apply.ts`) call it. The old three-band routing (≥0.95 auto / 0.85–0.95 proposal / ≤0.85 create_new) was eliminated.
+
+2. **One operation vocabulary** — `CuratorOperationType` is shared. Intake's `augment` and `supersede` are both `update` at the decision layer. The mapping `INTAKE_OPERATION_OF` normalizes intake's wire actions into the unified vocabulary before calling `decideApplication`.
+
+3. **One prompt core** — `buildCuratorPrompt` in `curator-prompt.ts` uses the same `CORE` system message for both modes. The mode-specific section (INTAKE_MODE vs GROOMING_MODE) only differs in the wire contract and the evidence framing.
+
+4. **Shared primitives** — Both apply layers use the same store mutation methods (`createMemory`, `updateMemory`, `archiveMemory`, `flagMemory`), the same `splitMemory` primitive (`store/split-memory.ts`), the same `mergeMemory` primitive (`store/merge-memory.ts`), and the same `redactSecrets` from `grooming-redaction.ts`.
+
+5. **Shared confidence threshold** — `curator.apply.confidence_threshold` (key `APPLY_CONFIDENCE_THRESHOLD_KEY`, default 0.8) is read from the same setting and passed to both apply layers.
+
+The convergence means: a single policy change (e.g., adjusting the confidence threshold, changing which operations always propose) applies uniformly to both intake and grooming. The architectural invariant is that **the LLM's output is always untrusted** — structural validation (Zod strict schemas), context-dependent guards (referential, secret, empty/duplicate/resurrection), and the apply policy are all enforced in code, never delegated to the model.

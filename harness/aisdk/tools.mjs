@@ -138,6 +138,41 @@ export function navmapTools(workdir, log) {
   };
 }
 
+// --- map_expand (navmap2 arm): the level-2 dereference of the two-level map.
+// The system prompt carries a tiny level-1 index (names per file); map_expand(file)
+// returns that file's full signatures + definition lines, sliced out of the detailed
+// map (repo-map.txt) at call time — no ts-morph at runtime. Pointer-first applied to
+// the map itself: pay for detail only on the files you actually open.
+export function mapExpandTool(fullMapPath, log) {
+  let mapText = null;
+  return {
+    map_expand: tool({
+      description:
+        'Given a source file path from the repo index, return that file\'s exported symbols with ' +
+        'full signatures and definition line numbers (Lnnn). Use it after finding a symbol name in ' +
+        'the index, to get the line to jump to, then read with view.',
+      inputSchema: z.object({ path: z.string().describe('Source file path exactly as listed in the repo index') }),
+      execute: async ({ path: p }) => {
+        if (mapText == null) mapText = await fs.readFile(fullMapPath, 'utf8');
+        const lines = mapText.split('\n');
+        const want = p.trim();
+        let i = lines.findIndex((l) => l.trim() === want);
+        log?.('map_expand', { path: want, found: i >= 0 });
+        if (i < 0) {
+          const near = lines.filter((l) => !l.startsWith(' ') && l.includes('/') && l.includes(want.split('/').pop())).slice(0, 8);
+          return `no exact file "${want}" in the map.` + (near.length ? ` Did you mean:\n${near.join('\n')}` : ' Check the index for the exact path.');
+        }
+        const out = [lines[i]];
+        for (let j = i + 1; j < lines.length && (lines[j].startsWith('  ') || lines[j] === ''); j++) {
+          if (lines[j] === '' && (j + 1 >= lines.length || !lines[j + 1].startsWith('  '))) break;
+          out.push(lines[j]);
+        }
+        return out.join('\n').trimEnd();
+      },
+    }),
+  };
+}
+
 // --- Serena navigation tools (serena arm only): read/navigation subset, NO editing tools
 // so the navigation treatment is isolated and edit capability stays constant across arms.
 const SERENA_NAV = new Set([
