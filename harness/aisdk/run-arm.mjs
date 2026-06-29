@@ -5,7 +5,7 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { generateText, stepCountIs } from 'ai';
 import { promises as fs } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { baseTools, serenaTools, placeboTools, navmapTools, mapExpandTool } from './tools.mjs';
+import { baseTools, serenaTools, placeboTools, navmapTools, mapExpandTool, readOffloadTool } from './tools.mjs';
 
 function arg(name, def) {
   const i = process.argv.indexOf('--' + name);
@@ -37,6 +37,27 @@ const mBefore = await metricsLen();
 const toolLog = [];
 const log = (name, info) => toolLog.push({ t: Date.now(), tool: name, ...info });
 
+const marvin = createOpenAICompatible({ name: 'marvin', baseURL: BASE_URL, apiKey: 'sk-local-dummy' });
+
+// Read-offload sub-agent (navmap3): a small read-only loop with its OWN context that
+// investigates one question and returns a concise distilled answer. Its file reads stay
+// in ITS context, not the main loop's. Shares the same model + telemetry window.
+async function runSubAgent(question) {
+  const subTools = { ...baseTools(WORKDIR, log), ...navmapTools(WORKDIR, log) };
+  delete subTools.edit_file; // read-only
+  const res = await generateText({
+    model: marvin(MODEL), temperature: 0, seed: 42,
+    stopWhen: stepCountIs(8),
+    tools: subTools,
+    system: 'You are a code investigator. Read the code with the tools and answer the question concisely '
+      + 'and precisely, citing `symbolName` in `path/to/file.ts`. Return ONLY the distilled answer — do not '
+      + 'paste large code blocks. If you cannot find something, say so briefly.',
+    prompt: question,
+    abortSignal: ctrl.signal,
+  });
+  return res.text || '(sub-agent returned nothing)';
+}
+
 // Assemble tools for the arm.
 const tools = { ...baseTools(WORKDIR, log) };
 let serenaHandle = null;
@@ -64,9 +85,19 @@ if (ARM === 'serena') {
   Object.assign(tools, mapExpandTool(MAP_FILE, log));
   mapText = await fs.readFile(PRIME_FILE, 'utf8');
   console.error(`[navmap2 arm] prime ~${Math.round(mapText.length / 4)} tok; tools: ${Object.keys(tools).join(', ')}`);
+} else if (ARM === 'navmap3') {
+  // navmap2 + read-offload: the level-1 index/map_expand/view PLUS an `investigate` sub-agent
+  // for bulk reading, so the main loop carries findings, not file dumps (doc idea #3). UNTESTED
+  // (built while the TP GPU was down) — needs a live model run + main/sub telemetry split.
+  delete tools.read_file;
+  Object.assign(tools, navmapTools(WORKDIR, log));
+  if (!MAP_FILE || !PRIME_FILE) { console.error('navmap3 arm needs --map-file (full) and --prime-file (level1)'); process.exit(64); }
+  Object.assign(tools, mapExpandTool(MAP_FILE, log));
+  Object.assign(tools, readOffloadTool(log, runSubAgent));
+  mapText = await fs.readFile(PRIME_FILE, 'utf8');
+  console.error(`[navmap3 arm] prime ~${Math.round(mapText.length / 4)} tok; tools: ${Object.keys(tools).join(', ')}`);
 }
 
-const marvin = createOpenAICompatible({ name: 'marvin', baseURL: BASE_URL, apiKey: 'sk-local-dummy' });
 let system = SYSTEM_FILE
   ? await fs.readFile(SYSTEM_FILE, 'utf8')
   : [
@@ -84,13 +115,17 @@ if (ARM === 'navmap' && mapText) {
     'Read small targeted windows; do not pull entire files into context. Keep your context lean.',
     '\n' + mapText,
   ].join('\n');
-} else if (ARM === 'navmap2' && mapText) {
+} else if ((ARM === 'navmap2' || ARM === 'navmap3') && mapText) {
   system += [
     '\n\n## How to navigate this repo',
     'Below is a REPO INDEX: every source file with the NAMES of its exported symbols. Workflow:',
     '1. Find the symbol you need in the index to learn WHICH file it is in.',
     '2. Call `map_expand("<file>")` to get that file\'s full signatures and definition lines (Lnnn).',
     '3. Call `view(path, start_line)` to read the small window of code you actually need.',
+    ...(ARM === 'navmap3'
+      ? ['For anything needing several or large files, delegate with `investigate("<question>")` — a '
+         + 'sub-agent reads in its own context and returns a concise answer, keeping your context lean.']
+      : []),
     'Do not read whole files or grep blindly; navigate via the index. Keep your context lean.',
     '\n' + mapText,
   ].join('\n');

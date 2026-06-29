@@ -138,6 +138,33 @@ export function navmapTools(workdir, log) {
   };
 }
 
+// --- investigate (navmap3 arm): read-offload to a sub-agent (doc idea #3).
+// The main agent delegates a focused question to a sub-agent that reads the code in its
+// OWN ephemeral context and returns only a concise distilled answer (~200-400 tokens).
+// The main loop's durable context therefore never holds file dumps — it carries findings,
+// so it can traverse many files while staying lean. `runSubAgent(question) -> Promise<string>`
+// is injected by the runner (it owns the model client + sub-agent tool loop).
+// NB: the sub-agent hits the same llama-swap, so its reads DO appear in /api/metrics — to
+// show the main loop's lean peak you must separate main vs sub requests in telemetry (TODO).
+export function readOffloadTool(log, runSubAgent) {
+  return {
+    investigate: tool({
+      description:
+        'Delegate a focused investigation to a sub-agent that reads the code in its OWN scratch ' +
+        'context and returns ONLY a concise, citation-rich answer — it does NOT put file contents ' +
+        'into your context. Ask one specific question (e.g. "Which functions validate curator ' +
+        'operations, and in which files?"). Use this whenever answering would need reading several ' +
+        'or large files; keep your own context for findings, not code dumps.',
+      inputSchema: z.object({ question: z.string().describe('A specific question for the sub-agent to investigate') }),
+      execute: async ({ question }) => {
+        log?.('investigate', { question: question.slice(0, 200) });
+        try { return await runSubAgent(question); }
+        catch (e) { return `[investigate failed: ${String(e?.message || e)}]`; }
+      },
+    }),
+  };
+}
+
 // --- map_expand (navmap2 arm): the level-2 dereference of the two-level map.
 // The system prompt carries a tiny level-1 index (names per file); map_expand(file)
 // returns that file's full signatures + definition lines, sliced out of the detailed

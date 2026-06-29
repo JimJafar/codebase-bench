@@ -117,3 +117,44 @@ Two-level map is the winner so far and the design to carry forward. It turns the
 (cached map + windowed reads cut compute & cap blowups) into an actual peak win at held recall, by
 removing the static floor. Open risk: still **n=5, single rep**; cur-1 swung 0.444→0.778 and mcp-5
 dropped — the means need error bars (iter 3).
+
+---
+
+# Iter 3 — reps for error bars  ⚠️ BLOCKED (GPU fault, not run)
+
+Started 3 reps × {vanilla, navmap2} × 5Q to put error bars on the iter-2 means. **The first run
+completed, then the TP model crashed: GPU 0 (`0000:01:00.0`) fell off the PCIe bus** ("Unable to
+determine the device handle for GPU0: Unknown Error"; only GPU 1 survives). The TP model needs both
+GPUs, so all 29 remaining runs failed fast (HTTP 500, 0 steps). Corrupted rep data was deleted.
+
+**Recovery needs root (reboot or `sudo nvidia-smi -r -i 0`) — handed to jim.** The single 16GB GPU
+can't hold 27B-Q5 alone and switching models would break comparability, so the eval is blocked until
+the box is reset. Likely cause: sustained TP load; the re-run mitigates with cooldowns + a health gate.
+
+**To resume after reboot (one command):**
+```
+bash harness/navmap/run-reps.sh          # 3 reps × vanilla+navmap2+navmap3, health-gated, 15s cooldowns
+python3 harness/navmap/analyse-reps.py   # mean±sd recall + peak(input+cache)
+```
+The means in iter 2 remain **single-rep / directional** until this completes. The questions it must
+settle: does navmap2's −49% peak survive noise, and is mcp-5's recall drop real or a draw?
+
+# Iter 4 — read-offload sub-agent ("navmap3")  🔧 BUILT, NOT YET MEASURED (GPU down)
+
+The doc's "big architectural lever" (idea #3): navmap3 = navmap2 + an `investigate("<question>")`
+tool that delegates bulk reading to a **sub-agent with its own ephemeral context**, returning only a
+concise distilled answer. The main loop then carries findings, never file dumps — so it can traverse
+many files while staying lean (the structure that makes large *multi-step* tasks survivable, which
+single-question navmap2 doesn't yet exercise).
+
+Implemented: `readOffloadTool` (tools.mjs) + `runSubAgent` read-only loop + `navmap3` arm (run-arm.mjs);
+syntax-checked, included in run-reps.sh. **Untested** — needs a live model.
+
+Known measurement gap to fix before trusting navmap3 numbers: the sub-agent hits the same llama-swap,
+so its reads appear in `/api/metrics` and would inflate the *peak* metric. To show the main loop's lean
+context, **tag requests main-vs-sub** (e.g. separate metrics windows around runSubAgent, or a header)
+and report main-loop peak separately from total compute. Until then navmap3's peak is not comparable.
+
+Caveat (applies to navmap3's premise): on this single-question corpus, read-offload may not beat
+navmap2 — its payoff is multi-step traversal. A fair test of idea #3 likely needs a multi-step task,
+not the comprehension Qs. Consider that when prioritising.
