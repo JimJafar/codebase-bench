@@ -1,0 +1,238 @@
+I now have a complete picture. Here is the full answer.
+
+---
+
+## The Curator's Job
+
+The curator is the system's autonomous memory manager. It operates in two modes:
+
+1. **Intake** (`packages/core/src/intake/`) — processes new submissions from the inbox, deciding whether to create, update, archive, or skip them.
+2. **Grooming** (`packages/core/src/grooming-*.ts`) — periodically re-examines existing memories in a slice, consolidating duplicates, archiving stale content, splitting overloaded docs, etc.
+
+Both modes converge on a **single unified operation vocabulary** (`CuratorOperationType` in `packages/core/src/curator-apply-policy.ts`) and a **single apply-decision function** (`decideApplication`). This is the D13 rethink: one rule, one threshold, one function for both paths.
+
+---
+
+## The Six Operation Types
+
+The unified vocabulary is defined at line 22 of `packages/core/src/curator-apply-policy.ts`:
+
+```ts
+export type CuratorOperationType = "create" | "update" | "merge" | "split" | "archive" | "noop";
+```
+
+Intake's judge actions map onto it via `INTAKE_OPERATION_OF` (line 100 of `packages/core/src/intake/apply.ts`):
+
+| Intake action | Unified type |
+|---|---|
+| `create` | `create` |
+| `augment` | `update` |
+| `supersede` | `update` |
+| `archive` | `archive` |
+| `split` | `split` |
+| `noop` | `noop` |
+
+Intake does **not** emit `merge` — that is a grooming-only operation.
+
+---
+
+### For each operation type:
+
+#### 1. `create`
+
+**(a) Schema** — `CreateSchema` at line 85–90 of `packages/core/src/grooming-output.ts`:
+```ts
+z.strictObject({
+  type: z.literal("create"),
+  memory: GroomingMemoryInputSchema,  // { title, body, visibility:"common", applies_to?, confidence?, tags? }
+  rationale: z.string().min(1),
+  confidence: z.number().min(0).max(1),
+})
+```
+Intake equivalent: `CreateJudgment` at line 21–28 of `packages/core/src/intake/judge.ts` (fields: `action:"create"`, `title`, `body`, `tags`, `rationale`, `confidence`).
+
+**(b) Validation guards** in `validateOperations` (`packages/core/src/grooming-validate.ts`):
+- **Referential**: N/A — `create` references no existing memory ids (line 171: `referencedMemoryIds` returns `[]`).
+- **Proposed-source**: N/A — not in `MUTATES_SOURCE` set (line 70–75).
+- **Slice-boundary**: N/A — no patch to check.
+- **Secret**: The new memory's `title`, `body`, `tags`, `applies_to` are checked via `memoryHasSecret` (line 136, using `newMemoriesOf` at line 176–187).
+- **Empty**: Resulting `title` and `body` must be non-empty after trim (line 143).
+- **Duplicate**: Resulting content must not fingerprint-match any active memory (line 147).
+- **Resurrection**: Resulting content must not match any tombstone (line 150).
+- **Protected**: `touchesProtected` returns `false` for `create` (line 264) — a pure create has no pre-existing protected source.
+
+**(c) `decideApplication`** (line 39–45 of `packages/core/src/curator-apply-policy.ts`):
+- Not `noop` → continues.
+- If `forceProposal === true` → `"propose"`.
+- If `targetRequiresApproval` → `"propose"` (but this is always `false` for create).
+- Not `archive` or `split` → continues.
+- **Final**: `confidence >= threshold ? "apply" : "propose"`.
+
+---
+
+#### 2. `update`
+
+**(a) Schema** — `UpdateSchema` at line 64–70 of `packages/core/src/grooming-output.ts`:
+```ts
+z.strictObject({
+  type: z.literal("update"),
+  source_memory_id: z.string().min(1),
+  patch: GroomingMemoryPatchSchema,  // partial of MemoryInput, all fields optional
+  rationale: z.string().min(1),
+  confidence: z.number().min(0).max(1),
+})
+```
+Intake equivalent: `AugmentJudgment` (line 30–36) and `SupersedeJudgment` (line 38–45) of `packages/core/src/intake/judge.ts` — both map to `update`.
+
+**(b) Validation guards**:
+- **Referential**: `source_memory_id` must exist in evidence bundle (line 115–117).
+- **Proposed-source**: `update` IS in `MUTATES_SOURCE` (line 70–75); if the target memory has `status: "proposed"`, rejected with `"operates on a proposed memory"` (line 121–124).
+- **Slice-boundary**: If the patch contains `visibility`, rejected with `"would change a slice-boundary field (visibility)"` (line 130–132).
+- **Secret**: The patch fields (`title`, `body`, `tags`, `applies_to`) checked via `patchHasSecret` (line 136).
+- **Empty**: The **resulting** content (patch merged over existing) must have non-empty `title` and `body` (line 142–145, via `resultingContent` at line 196–212).
+- **Duplicate**: Resulting content must not fingerprint-match any active memory other than the source itself (line 147).
+- **Resurrection**: Resulting content must not match any tombstone (line 150).
+- **Protected**: `touchesProtected` checks if `source_memory_id` has `requiresApproval === true` (line 270).
+
+**(c) `decideApplication`**:
+- Not `noop` → continues.
+- If `forceProposal === true` → `"propose"`.
+- If `targetRequiresApproval` (source is protected) → `"propose"`.
+- Not `archive` or `split` → continues.
+- **Final**: `confidence >= threshold ? "apply" : "propose"`.
+
+---
+
+#### 3. `merge`
+
+**(a) Schema** — `MergeSchema` at line 71–77 of `packages/core/src/grooming-output.ts`:
+```ts
+z.strictObject({
+  type: z.literal("merge"),
+  source_memory_ids: z.array(id).min(2),
+  replacement: GroomingMemoryInputSchema,
+  rationale: z.string().min(1),
+  confidence: z.number().min(0).max(1),
+})
+```
+Grooming-only — no intake equivalent.
+
+**(b) Validation guards**:
+- **Referential**: Every `source_memory_ids` must exist in evidence (line 115–117).
+- **Proposed-source**: `merge` IS in `MUTATES_SOURCE`; any proposed source → reject (line 121–124).
+- **Slice-boundary**: N/A — no patch.
+- **Secret**: The `replacement` memory checked via `memoryHasSecret` (line 136, via `newMemoriesOf` at line 181).
+- **Empty**: Replacement's `title` and `body` must be non-empty (line 143).
+- **Duplicate**: Replacement must not fingerprint-match any active memory **other than the sources** (line 147, `duplicatesActive` excludes sources at line 241–249).
+- **Resurrection**: Replacement must not match any tombstone (line 150).
+- **Protected**: `touchesProtected` returns `true` if **any** source has `requiresApproval === true` (line 266).
+
+**(c) `decideApplication`**:
+- Not `noop` → continues.
+- If `forceProposal === true` → `"propose"`.
+- If `targetRequiresApproval` → `"propose"`.
+- Not `archive` or `split` → continues.
+- **Final**: `confidence >= threshold ? "apply" : "propose"`.
+
+---
+
+#### 4. `split`
+
+**(a) Schema** — `SplitSchema` at line 78–84 of `packages/core/src/grooming-output.ts`:
+```ts
+z.strictObject({
+  type: z.literal("split"),
+  source_memory_id: z.string().min(1),
+  replacements: z.array(GroomingMemoryInputSchema).min(2),
+  rationale: z.string().min(1),
+  confidence: z.number().min(0).max(1),
+})
+```
+Intake equivalent: `SplitJudgment` at line 69–83 of `packages/core/src/intake/judge.ts`.
+
+**(b) Validation guards**:
+- **Referential**: `source_memory_id` must exist in evidence (line 115–117).
+- **Proposed-source**: `split` IS in `MUTATES_SOURCE`; proposed source → reject (line 121–124).
+- **Slice-boundary**: N/A — no patch.
+- **Secret**: Each `replacement` memory checked via `memoryHasSecret` (line 136, via `newMemoriesOf` at line 183).
+- **Empty**: Each replacement's `title` and `body` must be non-empty (line 143).
+- **Duplicate**: Each replacement must not fingerprint-match any active memory other than the source (line 147).
+- **Resurrection**: Each replacement must not match any tombstone (line 150).
+- **Protected**: `touchesProtected` checks if `source_memory_id` has `requiresApproval === true` (line 268).
+
+**(c) `decideApplication`**:
+- Not `noop` → continues.
+- If `forceProposal === true` → `"propose"`.
+- If `targetRequiresApproval` → `"propose"`.
+- **`split` → always `"propose"`** (line 43: `if (input.operation === "archive" || input.operation === "split") return "propose"`).
+
+Split **never auto-applies**, regardless of confidence. This is because it destroys/restructures information.
+
+---
+
+#### 5. `archive`
+
+**(a) Schema** — `ArchiveSchema` at line 58–63 of `packages/core/src/grooming-output.ts`:
+```ts
+z.strictObject({
+  type: z.literal("archive"),
+  source_memory_ids: z.array(id).min(1),
+  rationale: z.string().min(1),
+  confidence: z.number().min(0).max(1),
+})
+```
+Intake equivalent: `ArchiveJudgment` at line 47–52 of `packages/core/src/intake/judge.ts`.
+
+**(b) Validation guards**:
+- **Referential**: Every `source_memory_ids` must exist in evidence (line 115–117).
+- **Proposed-source**: `archive` IS in `MUTATES_SOURCE`; proposed source → reject (line 121–124).
+- **Slice-boundary**: N/A.
+- **Secret**: N/A — no new memories produced (`newMemoriesOf` returns `[]` at line 185).
+- **Empty/Duplicate/Resurrection**: N/A — `resultingContent` returns `[]` for archive (line 211, default case).
+- **Protected**: `touchesProtected` returns `true` if **any** source has `requiresApproval === true` (line 272).
+
+**(c) `decideApplication`**:
+- Not `noop` → continues.
+- If `forceProposal === true` → `"propose"`.
+- If `targetRequiresApproval` → `"propose"`.
+- **`archive` → always `"propose"`** (line 43).
+
+Archive **never auto-applies**. In both intake and grooming, a proposed archive flags the target memory into the review queue (via `flagMemory`) rather than archiving it directly.
+
+---
+
+#### 6. `noop`
+
+**(a) Schema** — `NoopSchema` at line 52–57 of `packages/core/src/grooming-output.ts`:
+```ts
+z.strictObject({
+  type: z.literal("noop"),
+  source_memory_ids: z.array(id),
+  rationale: z.string().min(1),
+  confidence: z.number().min(0).max(1),
+})
+```
+Intake equivalent: `NoopJudgment` at line 54–58 of `packages/core/src/intake/judge.ts`.
+
+**(b) Validation guards**:
+- **Referential**: `source_memory_ids` must exist in evidence (line 115–117). Note: the array can be empty (no `.min(1)`).
+- **Proposed-source**: N/A — not in `MUTATES_SOURCE`.
+- **Slice-boundary/Secret/Empty/Duplicate/Resurrection**: All N/A — no new content, no mutation.
+- **Protected**: `touchesProtected` returns `false` (line 274).
+
+**(c) `decideApplication`**:
+- **`noop` → always `"skip"`** (line 40: `if (input.operation === "noop") return "skip"`).
+
+---
+
+## Why Intake and Grooming Converge
+
+The convergence is architectural, codified in the D13 rethink. Three specific design decisions make it work:
+
+1. **One operation vocabulary** (`CuratorOperationType` in `packages/core/src/curator-apply-policy.ts` line 22). Intake's richer judge actions (`augment`, `supersede`) collapse into the grooming vocabulary via `INTAKE_OPERATION_OF` (line 100 of `packages/core/src/intake/apply.ts`). Both paths speak the same language at the decision boundary.
+
+2. **One decision function** (`decideApplication` in `packages/core/src/curator-apply-policy.ts` line 39). Both `applyIntakeJudgment` (line 163 of `packages/core/src/intake/apply.ts`) and `applyOperations` (line 109 of `packages/core/src/grooming-apply.ts`) call the exact same function with the same `ApplyDecisionInput` shape. The module comment (line 1–3) states: *"Every apply/propose/skip verdict in the system — intake apply and grooming apply — is produced HERE and nowhere else."*
+
+3. **One confidence threshold** (`curator.apply.confidence_threshold`, key at line 50, default `0.8` at line 53). Both paths read the same setting. The intake apply layer receives it as `deps.confidenceThreshold` (line 63 of `intake/apply.ts`); grooming receives it as `deps.confidenceThreshold` (line 65 of `grooming-apply.ts`).
+
+The convergence eliminates the old three-band routing (≥0.95 auto / 0.85–0.95 proposal / ≤0.85 create_new) that the intake judge used pre-D13. Now the model only emits an action + confidence; the **code** decides the verdict based on operation type, confidence, and context — uniformly for both intake and grooming.

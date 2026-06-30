@@ -1,0 +1,75 @@
+[
+  {
+    "i": 0,
+    "text": "I'll investigate the HTTP layer, authentication, and tool routing to answer your question thoroughly.\n\n",
+    "reasoning": "The user is asking about the HTTP layer in this codebase, specifically:\n1. Two listeners and what paths each serves\n2. What role `authenticateMcp` resolves for each surface\n3. Why `/mcp` can never resolve to admin\n4. Where the `adminOnly` gate is enforced for tool calls, given none of the seven tools set it\n\nLet me investigate the relevant files. I'll start by looking at the HTTP server, auth, and routes files in the mcp-server package.\n",
+    "toolCalls": [
+      {
+        "name": "investigate",
+        "input": {
+          "question": "In packages/mcp-server/src/http/server.ts, how are the two HTTP listeners set up? What paths does each serve, and how do they differ in terms of routing and authentication?"
+        }
+      },
+      {
+        "name": "investigate",
+        "input": {
+          "question": "In packages/mcp-server/src/http/auth.ts, what does authenticateMcp do? What AuthSurface values exist, what roles can it resolve, and how does the surface affect the resolved role (especially why /mcp can never resolve to admin)?"
+        }
+      },
+      {
+        "name": "investigate",
+        "input": {
+          "question": "In packages/mcp-server/src/http/routes.ts, how are routes created and dispatched? How does the RouteSurface relate to authentication and what paths are handled?"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "Now let me investigate the MCP tool dispatch and how `adminOnly` is enforced (or not) at the tool level.\n\n",
+    "reasoning": "Good, I have a solid understanding of the HTTP layer. Now I need to investigate:\n1. Where the `adminOnly` gate is enforced for tool calls\n2. What the seven tools are and how they handle adminOnly\n\nLet me look at the MCP tool dispatch and the individual tools.\n",
+    "toolCalls": [
+      {
+        "name": "investigate",
+        "input": {
+          "question": "In packages/mcp-server/src/mcp/dispatch.ts, how are MCP tool calls dispatched? Is there any adminOnly gate or role check at the dispatch level?"
+        }
+      },
+      {
+        "name": "investigate",
+        "input": {
+          "question": "In packages/mcp-server/src/mcp/tool.ts, what is the ToolDefinition type? Does it have an adminOnly field? How is ToolContext structured and what role information does it carry?"
+        }
+      },
+      {
+        "name": "investigate",
+        "input": {
+          "question": "In packages/mcp-server/src/mcp/tools/index.ts, what tools are registered? Do any of them set adminOnly or check for admin role? Also check packages/mcp-server/src/mcp/tools/schemas.ts for memoryInputSchema."
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "Let me verify one more detail — how the tRPC router enforces admin-only procedures, since that's where admin operations actually live.\n\n",
+    "reasoning": "Now I have a comprehensive picture. Let me also check the tRPC side to understand where admin-only operations are actually enforced, since the MCP tools don't use adminOnly.\n",
+    "toolCalls": [
+      {
+        "name": "investigate",
+        "input": {
+          "question": "In packages/mcp-server/src/trpc/trpc.ts, what are adminProcedure and publicProcedure? How does adminProcedure enforce the admin role? Also check packages/mcp-server/src/trpc/context.ts to see how TrpcContextDeps builds the role from the surface."
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "Here is the complete picture.\n\n---\n\n## Two HTTP Listeners\n\nThe server is created via `createHttpServer` in `packages/mcp-server/src/http/server.ts`, which accepts a `surface` option (`\"public\"` | `\"internal\"`). The bin entrypoint spins up **one of each**.\n\n### 1. Public Listener (`surface: \"public\"`)\n\nBound to the published port (`LIBRARIAN_HOST:PORT`). Serves:\n\n| Path | Auth | Purpose |\n|---|---|---|\n| `GET /healthz` | None | Health probe |\n| `GET /primer.md` | None | Primer document |\n| `POST /mcp` | Agent token | MCP JSON-RPC endpoint |\n| `POST /transcript` | Agent token | Harness auto-capture |\n| `/trpc/*` | — | **404** (deliberately not exposed) |\n\n### 2. Internal Listener (`surface: \"internal\"`)\n\nBound to loopback or a Docker-internal network (unpublished port). Serves:\n\n| Path | Auth | Purpose |\n|---|---|---|\n| `/trpc/*` | None (trusted socket) | Admin tRPC API |\n| Everything else | — | **404** |\n\n---\n\n## What `authenticateMcp` Resolves Per Surface\n\n`authenticateMcp` in `packages/mcp-server/src/http/auth.ts` takes an `AuthSurface` and returns an `AuthResult` (`{ role: \"admin\" | \"agent\", agentId?: string }`) or `null` (401).\n\n- **`\"internal\"` surface**: Immediately returns `{ role: \"admin\" }` with **no bearer token required**. The socket itself is the security boundary — it's never published to the public internet (per ADR 0008 P3).\n\n- **`\"public\"` surface**: Is **strictly agent-role only**. It validates a bearer token against the agent token map. If no token is provided but `config.allowNoAuth` is true (local dev bypass), it resolves to `{ role: \"agent\" }`. Otherwise returns `null`.\n\n### Why `/mcp` Can Never Resolve to Admin\n\nThere is **no code path** in the `\"public\"` branch of `authenticateMcp` that returns `\"admin\"`. The architecture deliberately decouples admin access from network-facing ports: the admin token is only used for a one-time dashboard UI flip, not for API authentication. Even if an admin token is misconfigured, a network peer hitting the published `/mcp` port can never execute admin actions. Admin access is exclusively gated by the unexposed `\"internal\"` socket.\n\n---\n\n## Where the `adminOnly` Gate Is Enforced for Tool Calls\n\nThe `adminOnly` gate lives entirely at the **MCP dispatch layer**, not in individual tool definitions.\n\n### The Gate: `dispatchMcp` in `packages/mcp-server/src/mcp/dispatch.ts`\n\nTwo enforcement points:\n\n1. **`callTool`** (lines 87–89): Before invoking a tool handler, it checks:\n   ```ts\n   if (tool.adminOnly && context.role !== \"admin\") {\n     throw \"Tool ${name} requires admin authorization.\";\n   }\n   ```\n\n2. **`toolsForRole`** (lines 123–126): Filters the tool list returned by `tools/list`:\n   ```ts\n   if (role === \"admin\") return tools;\n   return tools.filter((tool) => !tool.adminOnly);\n   ```\n\n### The Seven Tools — None Set `adminOnly`\n\nThe tools registered in `packages/mcp-server/src/mcp/tools/index.ts` are:\n\n1. `recall`\n2. `remember`\n3. `flagMemory`\n4. `storeHandoff`\n5. `listHandoffs`\n6. `claimHandoff`\n7. `searchReferences`\n\n**None of them set `adminOnly: true`.** A grep across the `tools/` directory confirms zero matches for `adminOnly` or `admin`. The `ToolDefinition` interface in `packages/mcp-server/src/mcp/tool.ts` does support the optional `adminOnly?: boolean` field, but it's currently unused by any tool.\n\n### Where Admin-Only Operations Actually Live\n\nAdmin operations are **not MCP tools at all** — they are **tRPC procedures** served exclusively on the internal listener. In `packages/mcp-server/src/trpc/trpc.ts`:\n\n- `adminProcedure` wraps a `requireAdmin` middleware that checks `opts.ctx.role !== \"admin\"` and throws `TRPCError({ code: \"UNAUTHORIZED\" })` if the caller isn't admin.\n- `publicProcedure` has no middleware (used for health probes).\n\nThe tRPC context factory in `packages/mcp-server/src/trpc/context.ts` calls `authenticateMcp(req, deps.auth, \"internal\")`, which always resolves to `\"admin\"` on the internal surface. So the admin gate for tRPC is enforced by:\n\n1. **Network isolation** — the internal listener is never published\n2. **The `adminProcedure` middleware** — a second layer that verifies `ctx.role === \"admin\"`\n\nThis means the MCP tool `adminOnly` field is infrastructure for a future where admin tools might be exposed via MCP, but today all admin operations go through the tRPC layer on the internal socket.",
+    "reasoning": "Now I have all the information needed to provide a comprehensive answer. Let me synthesize everything.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

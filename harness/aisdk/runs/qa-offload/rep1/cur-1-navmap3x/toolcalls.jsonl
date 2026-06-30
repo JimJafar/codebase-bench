@@ -1,0 +1,30 @@
+{"t":1782854201369,"tool":"map_expand","path":"packages/core/src/grooming-output.ts","found":true}
+{"t":1782854201369,"tool":"map_expand","path":"packages/core/src/grooming-validate.ts","found":true}
+{"t":1782854201369,"tool":"map_expand","path":"packages/core/src/store/intake-types.ts","found":true}
+{"t":1782854201369,"tool":"map_expand","path":"packages/core/src/curator-apply-policy.ts","found":true}
+{"t":1782854201369,"tool":"map_expand","path":"packages/core/src/store/curation-types.ts","found":true}
+{"t":1782854208223,"tool":"investigate","question":"In packages/core/src/grooming-output.ts, what is the full GroomingOperationSchema definition? What operation types (e.g., \"create\", \"update\", \"delete\", \"merge\", \"split\") does it admit, and what are th"}
+{"t":1782854208224,"tool":"investigate","question":"In packages/core/src/grooming-validate.ts, show the full validateOperations function. What are the ValidationContext fields? What hard guards/validations does it perform for each operation type (creat"}
+{"t":1782854208224,"tool":"investigate","question":"In packages/core/src/curator-apply-policy.ts, show the full decideApplication function. What is CuratorOperationType? How does it handle each operation type differently? What is the confidence thresho"}
+{"t":1782854211623,"tool":"read_file","path":"packages/core/src/grooming-output.ts"}
+{"t":1782854214097,"tool":"read_file","path":"packages/core/src/grooming-validate.ts"}
+{"t":1782854216397,"tool":"read_file","path":"packages/core/src/curator-apply-policy.ts"}
+{"t":1782854280483,"tool":"investigate","question":"In packages/core/src/store/intake-types.ts, show the full IntakeOperation type/interface. What operation types does intake emit? Also show RecordIntakeOperationInput and IntakeRun to understand the fu"}
+{"t":1782854280483,"tool":"investigate","question":"In packages/core/src/intake/judge.ts, show the full IntakeJudgmentSchema. What judgment types/actions can intake emit? Also show parseIntakeJudgment."}
+{"t":1782854280483,"tool":"investigate","question":"In packages/core/src/intake/apply.ts, show the full applyIntakeJudgment function. How does it handle each judgment type? What is IntakeOutcome? How does it route to create/update/merge operations?"}
+{"t":1782854283199,"tool":"read_file","path":"packages/core/src/intake/judge.ts"}
+{"t":1782854285163,"tool":"read_file","path":"packages/core/src/store/intake-types.ts"}
+{"t":1782854287467,"tool":"read_file","path":"packages/core/src/intake/apply.ts"}
+{"t":1782854343202,"tool":"investigate","question":"In packages/core/src/grooming-apply.ts, show the full applyOperations function. How does it handle each grooming operation type (create, update, archive, merge, split)? What is ApplyStore and ApplySum"}
+{"t":1782854343203,"tool":"investigate","question":"In packages/core/src/store/intake-types.ts and packages/core/src/store/curation-types.ts, show the CurationOperation type. How does it relate to IntakeOperation? Also look at packages/core/src/groomin"}
+{"t":1782854346449,"tool":"read_file","path":"packages/core/src/grooming-apply.ts"}
+{"t":1782854351080,"tool":"read_file","path":"packages/core/src/store/intake-types.ts"}
+{"t":1782854351080,"tool":"read_file","path":"packages/core/src/store/curation-types.ts"}
+{"t":1782854351080,"tool":"read_file","path":"packages/core/src/grooming-worker.ts"}
+{"t":1782854351081,"tool":"read_file","path":"packages/core/src/intake/sweep.ts"}
+{"t":1782854389942,"tool":"read_file","path":"packages/core/src/grooming-apply.ts"}
+{"t":1782854389943,"tool":"read_file","path":"packages/core/src/intake/intake.ts"}
+{"t":1782854399961,"tool":"read_file","path":"packages/core/src/intake/apply.ts"}
+{"t":1782854436797,"tool":"investigate","question":"In packages/core/src/grooming-prepass.ts, show the deterministicPrepass function and PrepassFinding/PrepassFindingKind types. What prepass findings can the curator emit before LLM judgment? Also show "}
+{"t":1782854441425,"tool":"read_file","path":"packages/core/src/grooming-prepass.ts"}
+{"t":1782854441426,"tool":"read_file","path":"packages/core/src/curator-prompt.ts"}

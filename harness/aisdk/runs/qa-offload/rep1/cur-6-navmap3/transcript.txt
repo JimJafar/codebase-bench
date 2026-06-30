@@ -1,0 +1,209 @@
+Now I have the full picture. Here is the complete trace of secret redaction/rejection through every layer of a grooming run:
+
+---
+
+## Layer 1: Evidence Gathering — Redaction Before the LLM Sees Anything
+
+**File:** `packages/core/src/grooming-evidence.ts`
+
+**Function:** `gatherMemoryEvidence(source, slice, caps)` (L149)
+
+This is the entry point. Raw memory records come from the `GroomingMemorySource` (unredacted). Each record's `title` and `body` are scrubbed before entering the evidence bundle:
+
+- **`toItem(rec, status, maxBodyChars, stats)`** (L187) — for active/proposed memories:
+  ```ts
+  title: redact(rec.title, stats),
+  body: truncate(redact(rec.body, stats), maxBodyChars, stats),
+  ```
+- **`toTombstone(rec, stats)`** (L207) — for archived memories:
+  ```ts
+  const redactedTitle = redact(rec.title, stats);
+  contentFingerprint: curationContentFingerprint(rec.title, rec.body),
+  normalizedTitle: curationNormalizedTitle(rec.title),
+  ```
+
+The internal `redact(value, stats)` helper (L223) delegates to the core redactor and accumulates a running `redactionCount`:
+
+```ts
+function redact(value: string, stats: GatherStats): string {
+  const { redacted, count } = redactSecrets(value);
+  stats.redactionCount += count;
+  return redacted;
+}
+```
+
+The bundle's `redactionCount` field reports how many secret occurrences were scrubbed.
+
+---
+
+## Layer 1.5: Fingerprinting — Redact-Then-Hash Contract
+
+**File:** `packages/core/src/grooming-fingerprint.ts`
+
+**Functions:** `curationContentFingerprint(title, body)` (L61) and `curationNormalizedTitle(title)` (L66)
+
+These are the tombstone key generators. The contract is explicit: **redact first, then fingerprint**, so a secret-bearing memory can't slip the resurrection guard via a raw-vs-redacted hash mismatch:
+
+```ts
+export function curationContentFingerprint(title: string, body: string): string {
+  return contentFingerprint(redactSecrets(title).redacted, redactSecrets(body).redacted);
+}
+
+export function curationNormalizedTitle(title: string): string {
+  return normalizedTitle(redactSecrets(title).redacted);
+}
+```
+
+This is called both during evidence gathering (for tombstones) and during the pre-pass (for candidate create/merge ops), ensuring consistent keys.
+
+---
+
+## Layer 2: The Redactor Engine
+
+**File:** `packages/core/src/grooming-redaction.ts`
+
+**Function:** `redactSecrets(text: string): RedactionResult` (L142)
+
+A pure, idempotent function that runs 13 known-format regex rules over the input:
+
+| Rule | Pattern |
+|------|---------|
+| `secret-assignment` | `api_key = "..."`, `PASSWORD: '...'` |
+| `private-key` | PEM blocks |
+| `jwt` | `eyJ...` triple-dot tokens |
+| `url-credential` | `scheme://user:pass@host` |
+| `aws-access-key` | `AKIA...` |
+| `github-token` | `gh[pousr]_...` |
+| `gitlab-token` | `glpat-...` |
+| `google-api-key` | `AIza...` |
+| `slack-token` | `xox[baprs]-...` |
+| `npm-token` | `npm_...` |
+| `pypi-token` | `pypi-...` |
+| `stripe-key` | `[rsp]k_(live|test)_...` |
+| `api-key` | `sk-(ant-)?...` |
+| `bearer-token` | `Bearer ...` |
+
+Every rule guards against re-matching its own `[REDACTED:…]` markers, making it idempotent.
+
+---
+
+## Layer 3: Validation — Hard-Reject at Output Time
+
+**File:** `packages/core/src/grooming-validate.ts`
+
+**Function:** `validateOperations(operations, context)` (L77) → `validateOne(op, gate)` (L111)
+
+Gate 4 in `validateOne` (L134–L138) is the **secret guard**:
+
+```ts
+// 4. Secret — never write secret-looking content.
+const newMemories = newMemoriesOf(op);
+if (newMemories.some(memoryHasSecret) || (op.type === "update" && patchHasSecret(op.patch))) {
+  return reject("contains secret-looking material");
+}
+```
+
+The detection functions (L221–L236):
+
+```ts
+function memoryHasSecret(m: GroomingMemoryInput): boolean {
+  return textHasSecret([m.title, m.body, ...(m.tags ?? []), ...(m.applies_to ?? [])]);
+}
+
+function patchHasSecret(patch: GroomingMemoryPatch): boolean {
+  return textHasSecret([patch.title ?? "", patch.body ?? "", ...(patch.tags ?? []), ...(patch.applies_to ?? [])]);
+}
+
+function textHasSecret(fields: string[]): boolean {
+  return fields.some((field) => redactSecrets(field).count > 0);
+}
+```
+
+This re-runs `redactSecrets()` on the **LLM's output** (the proposed memory/patch content) and hard-rejects if `count > 0`.
+
+---
+
+## Layer 4: Apply — Redaction in the Audit Record
+
+**File:** `packages/core/src/grooming-apply.ts`
+
+**Function:** `applyOperations(validated, context, deps)` (L84)
+
+Rejected ops are recorded with only the value-free reason — no payload (L99–L104):
+
+```ts
+if (outcome.decision === "reject") {
+  record(deps, operation, "skipped", outcome.reason, [], {});
+  summary.skipped++;
+  continue;
+}
+```
+
+For accepted ops, the `record()` function (L347) redacts the rationale as defense-in-depth:
+
+```ts
+function record(deps, op, status, rationale, targets, proposedPayload): void {
+  deps.store.recordCurationOperation({
+    ...
+    rationale: redactSecrets(rationale).redacted,
+    ...
+  });
+}
+```
+
+The `provenance()` function (L281) also redacts the rationale when stamping proposed actions:
+
+```ts
+function provenance(action: ProposedAction, rationale: string): Provenance {
+  return { proposed_action: action, rationale: redactSecrets(rationale).redacted };
+}
+```
+
+And archive flag reasons are redacted at L254:
+
+```ts
+c.store.flagMemory(
+  id,
+  `curator proposes archive: ${redactSecrets(op.rationale).redacted}`,
+  c.actorId,
+);
+```
+
+---
+
+## Why Both? Gather-Time Redaction AND Validation-Time Hard-Rejection
+
+The file header in `grooming-redaction.ts` (L1–7) states the rationale explicitly:
+
+> Evidence gathered for a curation run is scrubbed of secret-looking material **BEFORE prompt construction** — the spec is emphatic that catching secrets at output-validation time is too late, since the value would already have been sent to the LLM.
+
+The two layers serve fundamentally different purposes:
+
+| | Gather-time redaction | Validation-time rejection |
+|---|---|---|
+| **What it protects** | The **LLM input** (prompt) | The **LLM output** (proposed ops) |
+| **Why** | Secrets must never leave the server to an external model API | The LLM could hallucinate/echo secret-looking patterns even from redacted input |
+| **Action** | Replace with `[REDACTED:…]` markers | Hard-reject the entire operation with `"contains secret-looking material"` |
+| **Defense model** | Prevent exposure | Prevent persistence |
+
+Even though the LLM only sees `[REDACTED:secret]` markers, it could still produce output containing secret-shaped strings (e.g., from training data, or by reconstructing patterns). The validation gate ensures nothing with secret-looking content ever reaches the store.
+
+---
+
+## Summary of All Functions in the Chain
+
+| Layer | File | Function | Role |
+|-------|------|----------|------|
+| Evidence | `grooming-evidence.ts` | `gatherMemoryEvidence` | Orchestrates gather + redact + cap |
+| Evidence | `grooming-evidence.ts` | `redact(value, stats)` | Per-field redaction with tally |
+| Redactor | `grooming-redaction.ts` | `redactSecrets(text)` | Core regex-based redaction engine |
+| Fingerprint | `grooming-fingerprint.ts` | `curationContentFingerprint` | Redact-then-hash for tombstone keys |
+| Fingerprint | `grooming-fingerprint.ts` | `curationNormalizedTitle` | Redact-then-normalize for title keys |
+| Validation | `grooming-validate.ts` | `validateOperations` | Runs all 5 gates including secret gate |
+| Validation | `grooming-validate.ts` | `memoryHasSecret` | Checks new memory fields via `redactSecrets` |
+| Validation | `grooming-validate.ts` | `patchHasSecret` | Checks update patch fields via `redactSecrets` |
+| Validation | `grooming-validate.ts` | `textHasSecret` | Returns `redactSecrets(field).count > 0` |
+| Apply | `grooming-apply.ts` | `applyOperations` | Routes rejected ops to audit without payload |
+| Apply | `grooming-apply.ts` | `record` | Redacts rationale before audit persistence |
+| Apply | `grooming-apply.ts` | `provenance` | Redacts rationale for proposal curator_note |
+| Worker | `grooming-worker.ts` | `runCuration` | Composes the full pipeline; also redacts addendum in `computeInputHash` |

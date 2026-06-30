@@ -1,0 +1,13 @@
+{"t":1782855590740,"tool":"list_dir","path":"."}
+{"t":1782855590747,"tool":"grep","pattern":"authenticateMcp"}
+{"t":1782855590747,"tool":"grep","pattern":"adminOnly"}
+{"t":1782855596982,"tool":"read_file","path":"packages/mcp-server/src/http/routes.ts"}
+{"t":1782855596982,"tool":"read_file","path":"packages/mcp-server/src/http/auth.ts"}
+{"t":1782855596982,"tool":"read_file","path":"packages/mcp-server/src/mcp/dispatch.ts"}
+{"t":1782855607640,"tool":"list_dir","path":"packages/mcp-server/src/mcp/tools"}
+{"t":1782855607641,"tool":"read_file","path":"packages/mcp-server/src/trpc/context.ts"}
+{"t":1782855610430,"tool":"read_file","path":"packages/mcp-server/src/mcp/tools/index.ts"}
+{"t":1782855610430,"tool":"read_file","path":"packages/mcp-server/src/mcp/tool.ts"}
+{"t":1782855613294,"tool":"read_file","path":"packages/mcp-server/tests/mcp/tool-registry.test.ts"}
+{"t":1782855613296,"tool":"grep","pattern":"adminOnly","matches":0}
+{"t":1782855616932,"tool":"read_file","path":"packages/mcp-server/tests/http/per-surface-role.test.ts"}

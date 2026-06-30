@@ -1,0 +1,155 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about a \"curator\" in a TypeScript monorepo, specifically about:\n1. The job of the curator across intake and grooming\n2. Every operation type it can emit\n3. For each operation type:\n   a. The schema that admits it\n   b. The context-dependent hard guards in validateOperations\n   c. What decideApplication does with it\n4. Why intake and grooming converge\n\nLet me start by exploring the codebase to understand its structure and find relevant files about \"curator\", \"intake\", \"grooming\", \"validateOperations\", and \"decideApplication\".\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "curator"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "intake"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "grooming"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "This is a large codebase. Let me now look for the specific files related to:\n1. The curator operation types\n2. `validateOperations` function\n3. `decideApplication` function\n4. The schemas that admit operation types\n\nLet me search for these specific functions and types.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "validateOperations"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "decideApplication"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "GroomingOperation|IntakeOperation"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "Now I need to read the key files to understand:\n1. The operation types (schemas)\n2. `validateOperations` guards\n3. `decideApplication` logic\n4. Why intake and grooming converge\n\nLet me read the key files:\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-output.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-validate.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/curator-apply-policy.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "Now I need to understand the intake side. Let me look at the intake judge schema and the intake apply logic to see how intake operations map to the unified vocabulary.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/intake/judge.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/intake/apply.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "",
+    "reasoning": "Now let me look at the curator prompt to understand the convergence and the job of the curator across both intake and grooming.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/curator-prompt.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/src/grooming-apply.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 5,
+    "text": "",
+    "reasoning": "Now I have a comprehensive understanding of the curator system. Let me also check the test file for `decideApplication` to get the complete matrix of behavior:\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/core/tests/curator-apply-policy.test.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 6,
+    "text": "",
+    "reasoning": "Now I have a complete picture. Let me also check the intake-eval fixture to see the complete mapping of actions to decisions:\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/intake-eval/src/fixture.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 7,
+    "text": "Now I have a complete picture. Let me provide a thorough answer.\n\n---\n\n## The Job of the Curator Across Intake and Grooming\n\nThe curator is **the memory maintenance engine** for The Librarian — an LLM-driven system that keeps the knowledge vault healthy. It has **two jobs** (rethink D6, spec §5.3):\n\n1. **Intake** — *reactive, per-submission*: When a new memory submission arrives in the inbox, the curator evaluates it against existing evidence (navigate-gathered candidates + corpus table-of-contents) and decides how to file it.\n\n2. **Grooming** — *proactive, slice-based*: The curator reviews a bounded slice of the existing corpus and emits a batch of operations to improve it — merging near-duplicates, archiving obsolete memories, splitting overloaded ones, correcting stale ones.\n\nBoth jobs share **one prompt core** (`CORE` in `curator-prompt.ts`), **one operation vocabulary**, **one validation path**, and **one apply-decision function** (`decideApplication`). They differ only in their mode section and input shape.\n\n---\n\n## Every Operation Type the Curator Can Emit\n\nThe unified vocabulary is defined as `CuratorOperationType` in `curator-apply-policy.ts:22`:\n\n```ts\nexport type CuratorOperationType = \"create\" | \"update\" | \"merge\" | \"split\" | \"archive\" | \"noop\";\n```\n\n### (a) Schema That Admits Each Operation\n\n**Grooming** — `GroomingOperationSchema` in `grooming-output.ts:92-99` (a `z.discriminatedUnion(\"type\", [...])`):\n\n| Operation | Schema (in `grooming-output.ts`) |\n|-----------|----------------------------------|\n| `noop` | `NoopSchema` (lines 52–57): `{ type: \"noop\", source_memory_ids: string[], rationale: string, confidence: number }` |\n| `archive` | `ArchiveSchema` (lines 58–63): `{ type: \"archive\", source_memory_ids: string[], rationale: string, confidence: number }` |\n| `update` | `UpdateSchema` (lines 64–70): `{ type: \"update\", source_memory_id: string, patch: GroomingMemoryPatch, rationale: string, confidence: number }` |\n| `merge` | `MergeSchema` (lines 71–77): `{ type: \"merge\", source_memory_ids: string[], replacement: GroomingMemoryInput, rationale: string, confidence: number }` |\n| `split` | `SplitSchema` (lines 78–84): `{ type: \"split\", source_memory_id: string, replacements: GroomingMemoryInput[], rationale: string, confidence: number }` |\n| `create` | `CreateSchema` (lines 85–90): `{ type: \"create\", memory: GroomingMemoryInput, rationale: string, confidence: number }` |\n\nAll schemas are `z.strictObject` — they **reject any unexpected field** (the guard against the model smuggling fields past the prompt).\n\n**Intake** — `IntakeJudgmentSchema` in `intake/judge.ts:85-92` (a `z.discriminatedUnion(\"action\", [...])`). Intake uses `action` instead of `type`, and splits `update` into two wire forms:\n\n| Intake Action | Unified Op | Schema (in `intake/judge.ts`) |\n|---------------|------------|-------------------------------|\n| `create` | `create` | `CreateJudgment` (lines 21–28) |\n| `augment` | `update` | `AugmentJudgment` (lines 30–36): additive form with `addition` field |\n| `supersede` | `update` | `SupersedeJudgment` (lines 38–45): corrective form with full `title`/`body` |\n| `archive` | `archive` | `ArchiveJudgment` (lines 47–52) |\n| `split` | `split` | `SplitJudgment` (lines 69–83) |\n| `noop` | `noop` | `NoopJudgment` (lines 54–58) |\n\nThe mapping is explicit in `INTAKE_OPERATION_OF` at `intake/apply.ts:100-107`:\n```ts\nexport const INTAKE_OPERATION_OF: Record<IntakeJudgment[\"action\"], CuratorOperationType> = {\n  create: \"create\", augment: \"update\", supersede: \"update\",\n  archive: \"archive\", split: \"split\", noop: \"noop\",\n};\n```\n\nNote: **`merge` is not an intake judgment** — the intake prompt explicitly states (line 80 of `curator-prompt.ts`): *\"Cross-doc merge is not an intake judgment — grooming consolidates docs.\"*\n\n---\n\n### (b) Context-Dependent Hard Guards in `validateOperations`\n\nThe function `validateOperations` in `grooming-validate.ts:77-109` runs five hard guards over already-schema-valid operations. These are **code-enforced** — the model's confidence or the admin addendum cannot relax them:\n\n| Guard | Lines | What It Checks | Reject Reason |\n|-------|-------|----------------|---------------|\n| **Referential** | 114–117 | Every referenced memory id must exist in the evidence bundle (`gate.items`) | `\"references a memory not in the evidence\"` |\n| **Proposed-source** | 119–125 | Mutating ops (`archive`, `update`, `merge`, `split` — defined in `MUTATES_SOURCE` at line 70–75) may not operate on a memory with `status: \"proposed\"` | `\"operates on a proposed memory\"` |\n| **Slice-boundary** | 130–132 | An `update` may not change `visibility` (the only remaining slice-boundary field; `patchTouchesBoundary` at line 217–219) | `\"would change a slice-boundary field (visibility)\"` |\n| **Secret** | 135–138 | New memories (`newMemoriesOf`) and update patches (`patchHasSecret`) must not contain secret-looking content (detected by `redactSecrets` from `grooming-redaction.ts`) | `\"contains secret-looking material\"` |\n| **Empty** | 142–145 | Resulting content (`resultingContent` at lines 196–212) must have non-empty title and body | `\"would create an empty memory\"` |\n| **Duplicate** | 146–148 | Resulting content must not fingerprint-match any active memory (excluding the op's own sources) via `duplicatesActive` at lines 241–249 | `\"would duplicate an active memory\"` |\n| **Resurrection** | 150–152 | Resulting content must not match any tombstone (archived content) via `matchesTombstone` | `\"would resurrect archived content\"` |\n\nAccepted operations are tagged with `targetRequiresApproval` (line 154), computed by `touchesProtected` (lines 260–276): any op that consumes a source with `requires_approval=true` is flagged.\n\n---\n\n### (c) What `decideApplication` Does With Each Operation\n\nThe function `decideApplication` in `curator-apply-policy.ts:39-45` is **the ONE apply rule** (rethink D13). It takes the operation type, confidence, threshold, `targetRequiresApproval`, and optional `forceProposal`, and returns `\"apply\" | \"propose\" | \"skip\"`:\n\n```ts\nexport function decideApplication(input: ApplyDecisionInput): ApplyDecision {\n  if (input.operation === \"noop\") return \"skip\";\n  if (input.forceProposal === true) return \"propose\";\n  if (input.targetRequiresApproval) return \"propose\";\n  if (input.operation === \"archive\" || input.operation === \"split\") return \"propose\";\n  return input.confidence >= input.threshold ? \"apply\" : \"propose\";\n}\n```\n\n| Operation | Decision | Rationale |\n|-----------|----------|-----------|\n| **`noop`** | Always `\"skip\"` | Changes nothing — line 40 |\n| **`archive`** | Always `\"propose\"` | Destroys information — line 43. The only two ops that destroy/restructure always propose. |\n| **`split`** | Always `\"propose\"` | Restructures information — line 43. Same rationale as archive. |\n| **`create`** | `\"apply\"` if `confidence ≥ threshold`, else `\"propose\"` | Line 44 — the confidence gate. |\n| **`update`** | `\"apply\"` if `confidence ≥ threshold`, else `\"propose\"` | Line 44 — the confidence gate. |\n| **`merge`** | `\"apply\"` if `confidence ≥ threshold`, else `\"propose\"` | Line 44 — the confidence gate. Auto-applied merges archive their superseded sources atomically (`merge-memory.ts`). |\n\n**Override guards** (checked before the operation-type rules):\n- `forceProposal === true` → always `\"propose\"` (line 41) — the submission-level hint from ADR 0004\n- `targetRequiresApproval === true` → always `\"propose\"` (line 42) — any op touching a protected memory\n\nThe full matrix is pinned in `curator-apply-policy.test.ts:61-81` (6 operations × 3 confidence bands × 2 requires_approval × 2 forceProposal = 72 test cases).\n\n---\n\n## Why Intake and Grooming Converge\n\nThe convergence is driven by **rethink D6** (\"One curator\") as documented in `proposals/2026-06-12-rethink-brainstorm.md:107-113`:\n\n1. **~60% identical prompts** — The pre-unification intake prompt (v4) and grooming prompt (v2) shared most of their core principles, rules, and operation descriptions. Maintaining two prompts caused drift and required hand-syncing.\n\n2. **Duplicated force-propose routing** — Both `intake/apply.ts:149–170` and `grooming-apply.ts:145–160` reimplemented force-propose routing with diverging semantics. The unified `decideApplication` eliminates this.\n\n3. **Six distinct entry points with gate-logic divergence** — Intake sweep/run-now, grooming scheduled/run-now, dry-run slice/corpus each had slightly different gate logic. D4 already deleted most of this divergence.\n\n4. **Same LLM brain** — Both pipelines already shared `curator-llm-client.ts`, `curator-redaction.ts`, and the `curator.llm.*` config. The unification makes this explicit.\n\nThe result: **one prompt core** (`CORE` in `curator-prompt.ts:50-65`) shared verbatim, with **mode-specific sections** (`INTAKE_MODE` at lines 71-87, `GROOMING_MODE` at lines 92-116) that differ only in input shape and output contract. The `buildCuratorPrompt` function at line 153 assembles the correct mode section based on `input.mode`.",
+    "reasoning": "Now I have a comprehensive understanding of the curator system. Let me compile the answer.\n\n## Summary of the Curator System\n\n### Job of the Curator\nThe curator is the memory maintenance engine for The Librarian. It has two jobs:\n1. **Intake** — reactive, per-submission: when a new memory submission arrives, the curator decides how it fits into the existing corpus\n2. **Grooming** — proactive, slice-based: the curator reviews a slice of the existing corpus and proposes improvements (merges, archives, splits, corrections)\n\n### Operation Types\nThe unified operation vocabulary (D6) has 6 types:\n1. `create` — file a new doc\n2. `update` — correct or extend an existing doc\n3. `merge` — fold duplicates into one doc\n4. `split` — spin an overloaded doc into focused docs\n5. `archive` — retire a stale doc with no replacement\n6. `noop` — change nothing\n\n### Schema for Each Operation\n\n**Grooming** (`GroomingOperationSchema` in `grooming-output.ts`):\n- `noop`: `{ type: \"noop\", source_memory_ids: string[], rationale: string, confidence: number }`\n- `archive`: `{ type: \"archive\", source_memory_ids: string[], rationale: string, confidence: number }`\n- `update`: `{ type: \"update\", source_memory_id: string, patch: MemoryPatch, rationale: string, confidence: number }`\n- `merge`: `{ type: \"merge\", source_memory_ids: string[], replacement: MemoryInput, rationale: string, confidence: number }`\n- `split`: `{ type: \"split\", source_memory_id: string, replacements: MemoryInput[], rationale: string, confidence: number }`\n\n\n- `create`: `{ type: \"create\", memory: MemoryInput, rationale: string, confidence: number }`\n\n**Intake** (`IntakeJudgmentSchema` in `intake/judge.ts`) uses a different structure with `action` instead of `type`, and splits updates into `augment` (additive) and `supersede` (corrective) variants. The `split` action follows a similar pattern to grooming but with intake-specific fields.\n\nBoth schemas share common fields: `rationale` (non-empty string), `confidence` (number in [0,1]), and `tags` (string array, defaulting to empty).\n\n### Context-Dependent Hard Guards in `validateOperations`\n\nThe validation layer enforces several critical constraints: every referenced memory ID must exist in the evidence bundle, mutating operations can't target proposed memories, updates can't alter visibility, and operations containing secret-like content are rejected. Additionally, the system prevents empty memories, duplicates of active content, and resurrection of archived material.\n\n### `decideApplication` Behavior\n\nThe decision logic in `curator-apply-policy.ts` routes operations based on their type and context. No-ops skip entirely, while force-proposal flags and protected targets always route to proposals. Archive and split operations consistently propose rather than apply automatically.\n\nFor create, update, and merge operations, the system applies them when confidence meets the threshold, otherwise proposing for review.\n\n### Why Intake and Grooming Converge\n\nThe unification stems from significant overlap—both modes shared roughly 60% of their prompt logic and duplicated force-proposal routing mechanisms. Consolidating into a single operation vocabulary, validation path, and prompt core with mode-specific sections eliminates this redundancy while maintaining distinct behaviors where needed.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

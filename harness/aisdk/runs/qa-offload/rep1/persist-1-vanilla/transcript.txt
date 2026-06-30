@@ -1,0 +1,98 @@
+Now I have a complete picture. Let me trace through the `createLibrarianStore` factory to identify all three distinct durable storage backends and their lowest-level write primitives.
+
+## The Three Physical Persistence Mechanisms
+
+### 1. Markdown Files in the Git Vault
+
+**What it stores:** Memories, handoffs, references, inbox items, primer.md, and curator addenda — all the durable knowledge.
+
+**Lowest-level write function:** `writeText` in `packages/core/src/store/corpus/vault.ts` (lines 95–99):
+
+```typescript
+function writeText(relPath: string, content: string): void {
+  const abs = within(relPath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, "utf8");
+}
+```
+
+This is the raw byte-write primitive — it calls `fs.writeFileSync()` directly. Every vault mutation (memory creation, handoff writes, primer updates, addendum writes, inbox submissions, vault file edits) flows through `vault.writeText()`.
+
+---
+
+### 2. Git Version Control Operations
+
+**What it stores:** The commit history, object database, refs, and index for the vault — providing versioning, backup push capability, and restore/rollback.
+
+**Lowest-level write function:** The internal `git()` helper in `packages/core/src/store/git/sync-git-ops.ts` (lines 84–94):
+
+```typescript
+const git = (args: string[], env?: NodeJS.ProcessEnv): string =>
+  execFileSync("git", args, {
+    cwd: opts.cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    ...(env ? { env: { ...process.env, ...env } } : {}),
+  });
+```
+
+This shells out to the `git` binary via `execFileSync()`. Every commit (`commitAll`), push (`push`), checkout (`checkoutFile`), and init (`init`) ultimately calls this function. The `commitAll` method (line 130–135) stages and commits:
+
+```typescript
+function commitAll(message: string): string | null {
+  git(["add", "-A"]);
+  if (!(tryGit(["status", "--porcelain"]) ?? "").trim()) return null;
+  git(["commit", "-m", message]);
+  return head();
+}
+```
+
+---
+
+### 3. JSON Sidecar Files
+
+**What it stores:** Three separate JSON files outside the git vault:
+- `<dataDir>/settings.json` — admin settings and encrypted secrets
+- `<dataDir>/curation-runs.json` — grooming run/operation bookkeeping
+- `<dataDir>/intake-runs.json` — intake sweep decision log
+
+**Lowest-level write function:** Each sidecar store has its own `writeAll()` function that calls `fs.writeFileSync()`:
+
+- **Settings:** `writeAll` in `packages/core/src/store/sidecar/settings-store.ts` (lines 46–55):
+  ```typescript
+  function writeAll(map: Record<string, SettingEntry>): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(map, null, 2)}\n`, {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+  }
+  ```
+
+- **Curation:** `writeAll` in `packages/core/src/store/sidecar/curation-store.ts` (lines 88–91):
+  ```typescript
+  function writeAll(data: CurationData): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  }
+  ```
+
+- **Intake:** `writeAll` in `packages/core/src/store/sidecar/intake-store.ts` (lines 91–94):
+  ```typescript
+  function writeAll(data: IntakeData): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  }
+  ```
+
+---
+
+### Summary Table
+
+| Backend | Physical Location | Write Primitive | File |
+|---------|-------------------|-----------------|------|
+| **Markdown Vault** | `<dataDir>/vault/` | `writeText()` → `fs.writeFileSync()` | `packages/core/src/store/corpus/vault.ts` |
+| **Git** | `<dataDir>/vault/.git/` | `git()` → `execFileSync("git", ...)` | `packages/core/src/store/git/sync-git-ops.ts` |
+| **JSON Sidecars** | `<dataDir>/*.json` | `writeAll()` → `fs.writeFileSync()` | `packages/core/src/store/sidecar/settings-store.ts`, `curation-store.ts`, `intake-store.ts` |
+
+Note: The embedding cache (`packages/core/src/store/index/embedding-cache.ts`) is a **derived cache** (not a primary persistence mechanism) — it stores pre-computed vectors in `<dataDir>/embeddings-cache/` and is explicitly designed to be disposable and fail-soft.

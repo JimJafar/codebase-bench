@@ -1,0 +1,24 @@
+All the hard guards live in `validateOne` in `packages/core/src/grooming-validate.ts` (L111–L155). Here they are in execution order:
+
+| # | Guard | Reject Reason | Helper(s) Delegated To | Input or Resulting Content? |
+|---|-------|---------------|------------------------|----------------------------|
+| 1 | **Referential** (L115–L117) | `"references a memory not in the evidence"` | `referencedMemoryIds(op)` (L161) → checks `gate.items.has(id)` | **Raw input** — the op's `source_memory_id` / `source_memory_ids` |
+| 2 | **Proposed-source** (L121–L125) | `"operates on a proposed memory"` | `MUTATES_SOURCE` (L70–L75) + `referencedMemoryIds(op)` → checks `gate.items.get(id)?.status === "proposed"` | **Raw input** — the status of the op's source memory IDs |
+| 3 | **Slice-boundary** (L130–L132) | `"would change a slice-boundary field (visibility)"` | `patchTouchesBoundary(op.patch)` (L217) → checks `patch.visibility !== undefined` | **Raw input** — the op's `patch` object |
+| 4 | **Secret** (L135–L138) | `"contains secret-looking material"` | `newMemoriesOf(op)` (L176) → `memoryHasSecret(m)` (L221) or `patchHasSecret(patch)` (L225) → `textHasSecret(fields)` (L234) → `redactSecrets(field)` from `grooming-redaction.ts` | **Raw input** — the op's new-memory fields and patch fields |
+| 5 | **Empty** (L143–L145) | `"would create an empty memory"` | `resultingContent(op, gate)` (L196) → checks `title.trim() === "" \|\| body.trim() === ""` | **Resulting content** |
+| 6 | **Duplicate** (L147–L149) | `"would duplicate an active memory"` | `resultingContent(op, gate)` → `duplicatesActive(c, sources, gate.activeMemories)` (L241) → `curationContentFingerprint` from `grooming-fingerprint.ts` | **Resulting content** |
+| 7 | **Resurrection** (L150–L152) | `"would resurrect archived content"` | `resultingContent(op, gate)` → `matchesTombstone(c, gate.tombstoneRefs)` from `grooming-fingerprint.ts` (L93) | **Resulting content** |
+
+---
+
+### Guards that run over resulting content (not raw input)
+
+The last three guards — **empty**, **duplicate**, and **resurrection** — all operate on the op's **resulting content** via `resultingContent(op, gate)` (L196–L212). That function computes what the memory would look like *after* the operation is applied:
+
+- For `create`, `merge`, `split`: the new/replacement memory's `title` and `body` directly.
+- For `update`: the patch merged over the existing memory (`op.patch.title ?? existing.title`, `op.patch.body ?? existing.body`).
+
+This is explicitly called out in the file header (L11–L12):
+
+> empty/duplicate/resurrection: applied to the **RESULTING content** of every op (including an update's patched memory), not just brand-new memories.

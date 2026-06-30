@@ -1,0 +1,5 @@
+{"t":1782854725608,"tool":"investigate","question":"Find the `validateOne` function (or similar single-operation validator) in the grooming/validation code. List every hard guard/check it applies in execution order, including: (1) the guard's purpose, "}
+{"t":1782854725609,"tool":"map_expand","path":"packages/core/src/grooming-validate.ts","found":true}
+{"t":1782854730038,"tool":"grep","pattern":"validateOne"}
+{"t":1782854730040,"tool":"grep","pattern":"grooming.*validation|validation.*grooming"}
+{"t":1782854731613,"tool":"read_file","path":"packages/core/src/grooming-validate.ts"}

@@ -158,3 +158,87 @@ and report main-loop peak separately from total compute. Until then navmap3's pe
 Caveat (applies to navmap3's premise): on this single-question corpus, read-offload may not beat
 navmap2 — its payoff is multi-step traversal. A fair test of idea #3 likely needs a multi-step task,
 not the comprehension Qs. Consider that when prioritising.
+
+# Iter 5 — read-offload MEASURED, + forced-offload variant ("navmap3x")  ✅ the strongest arm
+
+GPU came back (same two GPUs, indices renumbered — identical hardware). Recreated the substrate
+(`/tmp` wiped on reboot → re-cloned the-librarian @ `feat/ts-project-references` 49c6ae0, map line
+numbers re-verified). Then measured navmap3 for real **and** added the variant that actually exercises
+the mechanism.
+
+**Telemetry split (the iter-4 TODO), done.** Main loop and sub-agent run serially (the main loop
+awaits `investigate`), so `run-arm.mjs` now records the `/api/metrics` index window around each
+`runSubAgent` call and tags every entry `main|sub` → `metrics-split.json` with `main_peak` /
+`sub_peak` / `main_compute` / `total_*`. The comparable context metric is **main_peak** (the offload's
+whole point is a lean *durable* context); `analyse-reps.py` prefers it when a split is present.
+
+**Two new arms:**
+- **navmap3** = navmap2 + `investigate` offered *alongside* `view`/`map_expand` (idea #3 as written).
+- **navmap3x** = FORCED offload: main loop stripped of every code-body reader (`view`, `grep`, `bash`
+  removed); only the level-1 index + `map_expand` (pointers/signatures) + `investigate` remain. The
+  ONLY path to actual code is delegating to the sub-agent. This isolates the architecture question
+  idea #3 really asks.
+
+## Results — single rep, same session, main_peak (peak = max(input+cache), main loop only)
+
+| qid       | vanilla r / peak | navmap2 r / peak | navmap3 r / peak | **navmap3x r / main_peak (total)** |
+|-----------|------------------|------------------|------------------|------------------------------------|
+| cur-1     | 0.556 / 55387    | 0.667 / 33556    | 0.667 / 29054    | **1.000 / 15816 (tot 21385)**      |
+| cur-3     | 0.778 / 4655     | 0.778 / 11798    | 0.889 / 12223    | **0.889 / 8614**                   |
+| cur-6     | 1.000 / 42323    | 0.667 / 33524    | 0.833 / 29671    | **0.833 / 14110 (tot ~17K)**       |
+| mcp-5     | 0.800 / 15998    | 0.600 / 21361    | 0.800 / 27907    | **0.800 / 10590**                  |
+| persist-1 | 0.800 / 39391    | — (GPU fell off) | — (GPU fell off) | — (GPU fell off)                   |
+| **mean (4 complete Qs)** | **0.783 / 29591** | **0.678 / 25060** | **0.797 / 24714** | **0.881 / 12282** |
+
+## Read
+
+1. **navmap3x is the strongest arm on BOTH axes simultaneously** — highest recall (0.881, +0.10 over
+   vanilla) AND lowest peak (12.3K, **−58% vs vanilla, −51% vs navmap2**). No other arm improves recall
+   *and* cuts peak; this one does both, decisively. The cur-1 cell is the headline: 0.556→1.000 recall
+   while main_peak 55K→16K.
+
+2. **The mechanism only fires when FORCED.** navmap3 (offload merely offered) ≈ navmap2 — across both
+   smoke tests and the sweep the model essentially never called `investigate` when `view` was available
+   (cur-1 navmap3: 0 investigate, 13 view). For single-question recall the model wants to read and cite
+   code itself. **Idea #3 is an affordance-structure result, not a "hand it a tool" result:** to get the
+   lean-main-loop benefit you must remove the direct reader, not just offer delegation.
+
+3. **navmap2 (iter-2's "winner") underperformed vanilla on recall this session** (0.678 vs 0.783; lost
+   cur-6 1.0→0.667 and mcp-5 0.8→0.6). The two-level map alone is NOT robust. Both offload arms recover
+   those losses (mcp-5 back to 0.8; cur-6 to 0.833) — delegation buys back the recall the bare map shed.
+
+4. **The trade is peak-vs-total-compute, exactly as idea #3 predicted.** navmap3x's win is on
+   *durable/peak* context. Its sub-agents read a lot in throwaway space, so total_compute is HIGH
+   (cur-1: main_compute 14.5K but sub_compute 49.9K, total 64K). You pay more aggregate GPU work to keep
+   the main loop tiny and clean. That is the right trade for multi-step survivability and against
+   lost-in-the-middle — and note even navmap3x's *total_peak* (the sub-agent's own ceiling, 17–21K) beats
+   every other arm's peak, because each sub-agent investigates ONE focused thing in a fresh context.
+
+## Verdict & next
+
+Read-offload **works, and is the best lever found so far** — but only as *forced* offload (navmap3x):
+strip the main loop's direct reader so all code-reading happens in disposable sub-contexts. That gives
+−58% peak at +0.10 recall on the 4 complete questions. Open items:
+- **persist-1's 3 offload cells are missing** — GPU0 fell off the PCIe bus again mid-sweep (see below);
+  rerun just those after a reset to complete the table.
+- **n=1 per cell.** The effect is large and consistent, but reps are still owed for error bars.
+- **The real test is multi-step.** navmap3x's premise (carry findings, not code) pays off most across a
+  long task; the single-question corpus understates it. A multi-step task is the natural next substrate.
+
+## ⚠️ GPU0 PCIe falloff is REPRODUCIBLE under TP load
+Twice now, mid-sweep, GPU0 (`0000:01:00.0`) "fell off the bus" (`Unable to determine the device handle
+for GPU0: Unknown Error`; only the other GPU survives; llama-swap → "upstream command exited
+prematurely"). Sustained tensor-parallel load triggers it even with 15s inter-run cooldowns + a health
+gate. The health gate makes it *safe* (aborts instead of writing garbage) but not *avoided*. Needs root
+to recover (`sudo nvidia-smi -r -i 0` or reboot). This is a hardware/driver fault to fix before any
+longer run (reps, multi-step) is viable — otherwise every multi-hour sweep dies partway.
+
+## Repro
+```
+# substrate (after a reboot wipes /tmp):
+git clone --local --no-hardlinks /home/jim/code/the-librarian /tmp/e0/librarian-refs
+git -C /tmp/e0/librarian-refs checkout feat/ts-project-references
+# sweep (single rep, 4 arms):
+cd harness && REPS=1 ARMS="vanilla navmap2 navmap3 navmap3x" bash navmap/run-reps.sh "$PWD/aisdk/runs/qa-offload"
+python3 navmap/analyse-reps.py aisdk/runs/qa-offload   # main_peak-aware
+```

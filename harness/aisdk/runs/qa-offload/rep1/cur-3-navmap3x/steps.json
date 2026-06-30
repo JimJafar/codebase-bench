@@ -1,0 +1,29 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about a function called `validateOne` and wants to know:\n1. Every hard guard it applies, in execution order\n2. The fixed reject reason each emits\n3. The helper function each delegates to\n4. Which guards run over an op's resulting content rather than its raw input\n\nLet me search for `validateOne` in the codebase. Looking at the index, I see `packages/core/src/grooming-validate.ts` which exports `OperationOutcome`, `ValidatedOperation`, `ValidationContext`, `validateOperations`. This seems like the most likely file. Let me also check if there's a `validateOne` somewhere.\n\nLet me first map_expand the grooming-validate.ts file to see what's there, and then investigate.\n",
+    "toolCalls": [
+      {
+        "name": "map_expand",
+        "input": {
+          "path": "packages/core/src/grooming-validate.ts"
+        }
+      },
+      {
+        "name": "investigate",
+        "input": {
+          "question": "Find the `validateOne` function (or similar single-operation validator) in the grooming/validation code. List every hard guard/check it applies in execution order, including: (1) the guard's purpose, (2) the fixed reject reason string it emits on failure, (3) the helper function it delegates to. Also identify which guards operate on the op's resulting/derived content (e.g., after applying a patch) versus the raw input fields."
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "All seven hard guards live in `validateOne` inside **`packages/core/src/grooming-validate.ts`** (line 111). Here they are in execution order:\n\n| # | Guard | Fixed reject reason | Helper(s) delegated to | Operates on |\n|---|-------|---------------------|------------------------|-------------|\n| 1 | **Referential** — every `source_memory_ids` entry must exist in the evidence bundle | `\"references a memory not in the evidence\"` | `referencedMemoryIds(op)` (line 161) | **Raw input** (`source_memory_ids`) |\n| 2 | **Proposed-source** — mutating ops (`archive`, `update`, `merge`, `split`) may not target a `proposed` memory | `\"operates on a proposed memory\"` | `MUTATES_SOURCE` set (line 70) + `gate.items.get(id)?.status` | **Raw input** (source IDs + evidence status) |\n| 3 | **Slice-boundary** — an `update` may not change the `visibility` field | `\"would change a slice-boundary field (visibility)\"` | `patchTouchesBoundary(patch)` (line 217) | **Raw input** (`op.patch`) |\n| 4 | **Secret** — reject any op carrying secret-looking content in title, body, tags, or `applies_to` | `\"contains secret-looking material\"` | `newMemoriesOf(op)` (line 176), `memoryHasSecret` (line 221), `patchHasSecret` (line 225), `textHasSecret` (line 234) → ultimately delegates to `redactSecrets` from `grooming-redaction.ts` | **Raw input** (new-memory fields / patch fields) |\n| 5 | **Empty** — resulting title or body must not be blank | `\"would create an empty memory\"` | `resultingContent(op, gate)` (line 196) | **Resulting/derived content** |\n| 6 | **Duplicate** — resulting content must not fingerprint-match any active memory (excluding the op's own sources) | `\"would duplicate an active memory\"` | `resultingContent(op, gate)` (line 196), `duplicatesActive()` (line 241) → uses `curationContentFingerprint` from `grooming-fingerprint.ts` | **Resulting/derived content** |\n| 7 | **Resurrection** — resulting content must not match any tombstoned (archived) content | `\"would resurrect archived content\"` | `resultingContent(op, gate)` (line 196), `matchesTombstone()` from `grooming-fingerprint.ts` | **Resulting/derived content** |\n\n---\n\n### Guards that run over *resulting* (derived) content\n\nGuards **5–7** (Empty, Duplicate, Resurrection) operate on the **post-apply content** computed by `resultingContent(op, gate)` (line 196). For `update` ops this means the patch is merged over the existing memory first:\n\n```ts\n// line 207 — the merge logic\nconst title = op.patch.title ?? existing.title;\nconst body  = op.patch.body  ?? existing.body;\n```\n\nThis ensures the empty/duplicate/resurrection checks validate the *final state* of the memory, not just the raw patch payload. Guards 1–4 inspect the operation's literal input fields before any transformation.",
+    "reasoning": "The investigation gave me a comprehensive answer. Let me organize this into a clear response covering all the user's questions.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

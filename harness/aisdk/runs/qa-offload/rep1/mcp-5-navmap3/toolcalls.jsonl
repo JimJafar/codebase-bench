@@ -1,0 +1,23 @@
+{"t":1782855782461,"tool":"map_expand","path":"packages/mcp-server/src/http/routes.ts","found":true}
+{"t":1782855782461,"tool":"map_expand","path":"packages/mcp-server/src/http/auth.ts","found":true}
+{"t":1782855782461,"tool":"map_expand","path":"packages/mcp-server/src/http/server.ts","found":true}
+{"t":1782855785155,"tool":"view","path":"packages/mcp-server/src/http/server.ts","start":1,"end":62}
+{"t":1782855785155,"tool":"view","path":"packages/mcp-server/src/http/routes.ts","start":1,"end":160}
+{"t":1782855785155,"tool":"view","path":"packages/mcp-server/src/http/auth.ts","start":1,"end":160}
+{"t":1782855794375,"tool":"map_expand","path":"packages/mcp-server/src/mcp/dispatch.ts","found":true}
+{"t":1782855794375,"tool":"map_expand","path":"packages/mcp-server/src/mcp/rpc.ts","found":true}
+{"t":1782855794376,"tool":"view","path":"packages/mcp-server/src/http/routes.ts","start":161,"end":234}
+{"t":1782855798112,"tool":"map_expand","path":"packages/mcp-server/src/mcp/tool.ts","found":true}
+{"t":1782855798112,"tool":"map_expand","path":"packages/mcp-server/src/mcp/tools/index.ts","found":true}
+{"t":1782855798113,"tool":"view","path":"packages/mcp-server/src/mcp/dispatch.ts","start":1,"end":127}
+{"t":1782855802326,"tool":"view","path":"packages/mcp-server/src/mcp/tool.ts","start":1,"end":36}
+{"t":1782855802326,"tool":"view","path":"packages/mcp-server/src/mcp/tools/index.ts","start":1,"end":27}
+{"t":1782855806503,"tool":"map_expand","path":"packages/mcp-server/src/trpc/context.ts","found":true}
+{"t":1782855806515,"tool":"grep","pattern":"createHttpServer.*surface","matches":0}
+{"t":1782855807806,"tool":"list_dir","path":"packages/mcp-server"}
+{"t":1782855809504,"tool":"bash","command":"find /tmp/e0/librarian-refs/packages/mcp-server -name \"*.ts\" -path \"*/bin/*\" 2>/dev/null | head -20"}
+{"t":1782855811405,"tool":"view","path":"packages/mcp-server/src/trpc/context.ts","start":1,"end":61}
+{"t":1782855811405,"tool":"view","path":"packages/mcp-server/src/bin/http.ts","start":1,"end":160}
+{"t":1782855816720,"tool":"view","path":"packages/mcp-server/src/bin/http.ts","start":161,"end":320}
+{"t":1782855821655,"tool":"view","path":"packages/mcp-server/src/trpc/trpc.ts","start":1,"end":23}
+{"t":1782855824102,"tool":"grep","pattern":"adminProcedure|publicProcedure"}

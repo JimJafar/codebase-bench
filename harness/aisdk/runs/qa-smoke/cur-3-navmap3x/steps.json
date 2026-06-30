@@ -1,0 +1,29 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about a function called `validateOne` and wants to know:\n1. Every hard guard it applies, in execution order\n2. The fixed reject reason each emits\n3. The helper function each delegates to\n4. Which guards run over an op's resulting content rather than its raw input\n\nLet me search for `validateOne` in the codebase. Looking at the index, I see `packages/core/src/grooming-validate.ts` which exports `OperationOutcome`, `ValidatedOperation`, `ValidationContext`, `validateOperations`. This seems like the most likely file. Let me also check if there's a `validateOne` somewhere.\n\nLet me first map_expand the grooming-validate.ts file to see what's exported, then investigate.\n",
+    "toolCalls": [
+      {
+        "name": "map_expand",
+        "input": {
+          "path": "packages/core/src/grooming-validate.ts"
+        }
+      },
+      {
+        "name": "investigate",
+        "input": {
+          "question": "Find the `validateOne` function (or similar single-operation validator) in the grooming/validation code. List every hard guard/check it applies in execution order, including: (1) the guard's purpose, (2) the fixed reject reason string it emits on failure, (3) the helper function it delegates to, and (4) whether the guard operates on the op's raw input or on the resulting/transformed content after the operation would be applied."
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "## `validateOne` — Hard Guards in Execution Order\n\nAll seven guards live in **`packages/core/src/grooming-validate.ts`** inside the `validateOne` function (line 111). They are applied sequentially; the first failure short-circuits.\n\n| # | Guard | Fixed reject reason | Helper(s) delegated to | Operates on |\n|---|-------|---------------------|------------------------|-------------|\n| 1 | **Referential integrity** | `\"references a memory not in the evidence\"` | `referencedMemoryIds(op)` (line 161) | **Raw input** — the op's `source_memory_ids` / `source_memory_id` fields |\n| 2 | **Proposed-source protection** | `\"operates on a proposed memory\"` | `MUTATES_SOURCE` constant (line 70) + `gate.items.get(id)?.status` lookup | **Raw input** — source IDs cross-checked against evidence status |\n| 3 | **Slice-boundary (visibility)** | `\"would change a slice-boundary field (visibility)\"` | `patchTouchesBoundary(patch)` (line 217) | **Raw input** — the op's `patch` object |\n| 4 | **Secret detection** | `\"contains secret-looking material\"` | `newMemoriesOf(op)` (line 176) → `memoryHasSecret` (line 221) / `patchHasSecret` (line 225) → `textHasSecret` (line 234) → `redactSecrets` from `grooming-redaction.ts` | **Raw input** — the op's new-memory fields and patch fields |\n| 5 | **Empty content** | `\"would create an empty memory\"` | `resultingContent(op, gate)` (line 196) | **Resulting content** — for `update`, the patch merged over the existing memory; for others, the raw new memory |\n| 6 | **Duplicate detection** | `\"would duplicate an active memory\"` | `resultingContent(op, gate)` (line 196) → `duplicatesActive` (line 241) → `curationContentFingerprint` from `grooming-fingerprint.ts` | **Resulting content** |\n| 7 | **Resurrection detection** | `\"would resurrect archived content\"` | `resultingContent(op, gate)` (line 196) → `matchesTombstone` from `grooming-fingerprint.ts` | **Resulting content** |\n\n---\n\n### Guards that run over resulting (post-operation) content\n\nGuards **5, 6, and 7** all call `resultingContent(op, gate)` (line 196), which computes what the memory would look like *after* the operation is applied:\n\n- For `create` ops the resulting content is simply the new memory fields.\n- For `update` ops it merges the patch over the existing memory from the evidence gate.\n- For `merge` ops it produces the merged output memory.\n- For `split` ops it produces each split replacement's content.\n\nGuards **1–4** inspect only the op's raw input fields (source IDs, patch shape, literal text) without computing the post-operation state.",
+    "reasoning": "The investigation gave me a comprehensive answer. Let me verify the details are accurate and present them clearly. The answer covers all 7 guards in execution order with their reject reasons, helper functions, and whether they operate on raw input or resulting content.\n\nLet me organize this into a clear final answer.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

@@ -1,0 +1,93 @@
+Here is the complete picture.
+
+---
+
+## Two HTTP Listeners
+
+The server is created via `createHttpServer` in `packages/mcp-server/src/http/server.ts`, which accepts a `surface` option (`"public"` | `"internal"`). The bin entrypoint spins up **one of each**.
+
+### 1. Public Listener (`surface: "public"`)
+
+Bound to the published port (`LIBRARIAN_HOST:PORT`). Serves:
+
+| Path | Auth | Purpose |
+|---|---|---|
+| `GET /healthz` | None | Health probe |
+| `GET /primer.md` | None | Primer document |
+| `POST /mcp` | Agent token | MCP JSON-RPC endpoint |
+| `POST /transcript` | Agent token | Harness auto-capture |
+| `/trpc/*` | — | **404** (deliberately not exposed) |
+
+### 2. Internal Listener (`surface: "internal"`)
+
+Bound to loopback or a Docker-internal network (unpublished port). Serves:
+
+| Path | Auth | Purpose |
+|---|---|---|
+| `/trpc/*` | None (trusted socket) | Admin tRPC API |
+| Everything else | — | **404** |
+
+---
+
+## What `authenticateMcp` Resolves Per Surface
+
+`authenticateMcp` in `packages/mcp-server/src/http/auth.ts` takes an `AuthSurface` and returns an `AuthResult` (`{ role: "admin" | "agent", agentId?: string }`) or `null` (401).
+
+- **`"internal"` surface**: Immediately returns `{ role: "admin" }` with **no bearer token required**. The socket itself is the security boundary — it's never published to the public internet (per ADR 0008 P3).
+
+- **`"public"` surface**: Is **strictly agent-role only**. It validates a bearer token against the agent token map. If no token is provided but `config.allowNoAuth` is true (local dev bypass), it resolves to `{ role: "agent" }`. Otherwise returns `null`.
+
+### Why `/mcp` Can Never Resolve to Admin
+
+There is **no code path** in the `"public"` branch of `authenticateMcp` that returns `"admin"`. The architecture deliberately decouples admin access from network-facing ports: the admin token is only used for a one-time dashboard UI flip, not for API authentication. Even if an admin token is misconfigured, a network peer hitting the published `/mcp` port can never execute admin actions. Admin access is exclusively gated by the unexposed `"internal"` socket.
+
+---
+
+## Where the `adminOnly` Gate Is Enforced for Tool Calls
+
+The `adminOnly` gate lives entirely at the **MCP dispatch layer**, not in individual tool definitions.
+
+### The Gate: `dispatchMcp` in `packages/mcp-server/src/mcp/dispatch.ts`
+
+Two enforcement points:
+
+1. **`callTool`** (lines 87–89): Before invoking a tool handler, it checks:
+   ```ts
+   if (tool.adminOnly && context.role !== "admin") {
+     throw "Tool ${name} requires admin authorization.";
+   }
+   ```
+
+2. **`toolsForRole`** (lines 123–126): Filters the tool list returned by `tools/list`:
+   ```ts
+   if (role === "admin") return tools;
+   return tools.filter((tool) => !tool.adminOnly);
+   ```
+
+### The Seven Tools — None Set `adminOnly`
+
+The tools registered in `packages/mcp-server/src/mcp/tools/index.ts` are:
+
+1. `recall`
+2. `remember`
+3. `flagMemory`
+4. `storeHandoff`
+5. `listHandoffs`
+6. `claimHandoff`
+7. `searchReferences`
+
+**None of them set `adminOnly: true`.** A grep across the `tools/` directory confirms zero matches for `adminOnly` or `admin`. The `ToolDefinition` interface in `packages/mcp-server/src/mcp/tool.ts` does support the optional `adminOnly?: boolean` field, but it's currently unused by any tool.
+
+### Where Admin-Only Operations Actually Live
+
+Admin operations are **not MCP tools at all** — they are **tRPC procedures** served exclusively on the internal listener. In `packages/mcp-server/src/trpc/trpc.ts`:
+
+- `adminProcedure` wraps a `requireAdmin` middleware that checks `opts.ctx.role !== "admin"` and throws `TRPCError({ code: "UNAUTHORIZED" })` if the caller isn't admin.
+- `publicProcedure` has no middleware (used for health probes).
+
+The tRPC context factory in `packages/mcp-server/src/trpc/context.ts` calls `authenticateMcp(req, deps.auth, "internal")`, which always resolves to `"admin"` on the internal surface. So the admin gate for tRPC is enforced by:
+
+1. **Network isolation** — the internal listener is never published
+2. **The `adminProcedure` middleware** — a second layer that verifies `ctx.role === "admin"`
+
+This means the MCP tool `adminOnly` field is infrastructure for a future where admin tools might be exposed via MCP, but today all admin operations go through the tRPC layer on the internal socket.

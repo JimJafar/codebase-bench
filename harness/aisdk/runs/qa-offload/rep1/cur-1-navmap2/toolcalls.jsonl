@@ -1,0 +1,18 @@
+{"t":1782853885052,"tool":"map_expand","path":"packages/core/src/grooming-output.ts","found":true}
+{"t":1782853885052,"tool":"map_expand","path":"packages/core/src/grooming-validate.ts","found":true}
+{"t":1782853885052,"tool":"map_expand","path":"packages/core/src/curator-apply-policy.ts","found":true}
+{"t":1782853885052,"tool":"map_expand","path":"packages/core/src/intake/judge.ts","found":true}
+{"t":1782853889373,"tool":"view","path":"packages/core/src/grooming-output.ts","start":1,"end":160}
+{"t":1782853889373,"tool":"view","path":"packages/core/src/curator-apply-policy.ts","start":1,"end":89}
+{"t":1782853889373,"tool":"view","path":"packages/core/src/grooming-validate.ts","start":1,"end":160}
+{"t":1782853889373,"tool":"view","path":"packages/core/src/intake/judge.ts","start":1,"end":135}
+{"t":1782853900228,"tool":"view","path":"packages/core/src/intake/apply.ts","start":1,"end":160}
+{"t":1782853900228,"tool":"view","path":"packages/core/src/grooming-apply.ts","start":1,"end":160}
+{"t":1782853907971,"tool":"view","path":"packages/core/src/intake/apply.ts","start":161,"end":265}
+{"t":1782853907971,"tool":"view","path":"packages/core/src/grooming-apply.ts","start":161,"end":320}
+{"t":1782853914499,"tool":"view","path":"packages/core/src/grooming-validate.ts","start":161,"end":277}
+{"t":1782853919646,"tool":"view","path":"packages/core/src/grooming-worker.ts","start":1,"end":160}
+{"t":1782853923919,"tool":"grep","pattern":"curator-prompt"}
+{"t":1782853925620,"tool":"bash","command":"find /tmp/e0/librarian-refs -name \"curator-prompt.ts\" 2>/dev/null"}
+{"t":1782853927211,"tool":"view","path":"packages/core/src/curator-prompt.ts","start":1,"end":160}
+{"t":1782853933785,"tool":"view","path":"packages/core/src/intake/judge-step.ts","start":1,"end":50}

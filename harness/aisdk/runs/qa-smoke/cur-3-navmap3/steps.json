@@ -1,0 +1,95 @@
+[
+  {
+    "i": 0,
+    "text": "",
+    "reasoning": "The user is asking about a function called `validateOne` and wants to know:\n1. Every hard guard it applies, in execution order\n2. The fixed reject reason each emits\n3. The helper function each delegates to\n4. Which guards run over an op's resulting content rather than its raw input\n\nLet me search for `validateOne` in the codebase.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "validateOne"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 1,
+    "text": "",
+    "reasoning": "Found it in `packages/core/src/grooming-validate.ts`. Let me expand that file to see the full signatures and then read the relevant code.\n",
+    "toolCalls": [
+      {
+        "name": "map_expand",
+        "input": {
+          "path": "packages/core/src/grooming-validate.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "text": "",
+    "reasoning": "I need to see the full file to understand `validateOne`. Let me read it.\n",
+    "toolCalls": [
+      {
+        "name": "view",
+        "input": {
+          "path": "packages/core/src/grooming-validate.ts",
+          "start_line": 1
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "text": "",
+    "reasoning": "I can see the `validateOne` function and its guards. Let me read the rest of the file to see the helper functions.\n",
+    "toolCalls": [
+      {
+        "name": "view",
+        "input": {
+          "path": "packages/core/src/grooming-validate.ts",
+          "start_line": 161
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "text": "",
+    "reasoning": "Now I have the full picture. Let me also check the `redactSecrets` function to understand the secret detection helper.\n",
+    "toolCalls": [
+      {
+        "name": "map_expand",
+        "input": {
+          "path": "packages/core/src/grooming-redaction.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 5,
+    "text": "",
+    "reasoning": "Let me also check `matchesTombstone` and `curationContentFingerprint` to understand the duplicate/resurrection helpers.\n",
+    "toolCalls": [
+      {
+        "name": "map_expand",
+        "input": {
+          "path": "packages/core/src/grooming-fingerprint.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 6,
+    "text": "All the hard guards live in `validateOne` in `packages/core/src/grooming-validate.ts` (L111–L155). Here they are in execution order:\n\n| # | Guard | Reject Reason | Helper(s) Delegated To | Input or Resulting Content? |\n|---|-------|---------------|------------------------|----------------------------|\n| 1 | **Referential** (L115–L117) | `\"references a memory not in the evidence\"` | `referencedMemoryIds(op)` (L161) → checks `gate.items.has(id)` | **Raw input** — the op's `source_memory_id` / `source_memory_ids` |\n| 2 | **Proposed-source** (L121–L125) | `\"operates on a proposed memory\"` | `MUTATES_SOURCE` (L70–L75) + `referencedMemoryIds(op)` → checks `gate.items.get(id)?.status === \"proposed\"` | **Raw input** — the status of the op's source memory IDs |\n| 3 | **Slice-boundary** (L130–L132) | `\"would change a slice-boundary field (visibility)\"` | `patchTouchesBoundary(op.patch)` (L217) → checks `patch.visibility !== undefined` | **Raw input** — the op's `patch` object |\n| 4 | **Secret** (L135–L138) | `\"contains secret-looking material\"` | `newMemoriesOf(op)` (L176) → `memoryHasSecret(m)` (L221) or `patchHasSecret(patch)` (L225) → `textHasSecret(fields)` (L234) → `redactSecrets(field)` from `grooming-redaction.ts` | **Raw input** — the op's new-memory fields and patch fields |\n| 5 | **Empty** (L143–L145) | `\"would create an empty memory\"` | `resultingContent(op, gate)` (L196) → checks `title.trim() === \"\" \\|\\| body.trim() === \"\"` | **Resulting content** |\n| 6 | **Duplicate** (L147–L149) | `\"would duplicate an active memory\"` | `resultingContent(op, gate)` → `duplicatesActive(c, sources, gate.activeMemories)` (L241) → `curationContentFingerprint` from `grooming-fingerprint.ts` | **Resulting content** |\n| 7 | **Resurrection** (L150–L152) | `\"would resurrect archived content\"` | `resultingContent(op, gate)` → `matchesTombstone(c, gate.tombstoneRefs)` from `grooming-fingerprint.ts` (L93) | **Resulting content** |\n\n---\n\n### Guards that run over resulting content (not raw input)\n\nThe last three guards — **empty**, **duplicate**, and **resurrection** — all operate on the op's **resulting content** via `resultingContent(op, gate)` (L196–L212). That function computes what the memory would look like *after* the operation is applied:\n\n- For `create`, `merge`, `split`: the new/replacement memory's `title` and `body` directly.\n- For `update`: the patch merged over the existing memory (`op.patch.title ?? existing.title`, `op.patch.body ?? existing.body`).\n\nThis is explicitly called out in the file header (L11–L12):\n\n> empty/duplicate/resurrection: applied to the **RESULTING content** of every op (including an update's patched memory), not just brand-new memories.",
+    "reasoning": "Now I have all the information I need. Let me compile the answer.\n\nThe `validateOne` function in `packages/core/src/grooming-validate.ts` applies these hard guards in order:\n\n1. **Referential guard** (lines 115-117)\n   - Reject reason: `\"references a memory not in the evidence\"`\n   - Helper: `referencedMemoryIds(op)` (line 161) to get the IDs, then checks `gate.items.has(id)`\n   - Runs over: raw input (the op's referenced memory IDs)\n\n2. **Proposed-source guard** (lines 121-125)\n   - Reject reason: `\"operates on a proposed memory\"`\n   - Helper: `MUTATES_SOURCE.has(op.type)` (constant set at line 70) and `referencedMemoryIds(op)` for IDs, then checks `gate.items.get(id)?.status === \"proposed\"`\n   - Runs over: raw input (the op's source memory IDs and their status)\n\n3. **Slice-boundary guard** (lines 130-132)\n   - Reject reason: `\"would change a slice-boundary field (visibility)\"`\n   - Helper: `patchTouchesBoundary(op.patch)` (line 217)\n   - Runs over: raw input (the op's patch)\n\n4. **Secret guard** (lines 135-138)\n   - Reject reason: `\"contains secret-looking material\"`\n   - Helpers: `newMemoriesOf(op)` (line 176), `memoryHasSecret(m)` (line 221), `patchHasSecret(patch)` (line 225), which all delegate to `textHasSecret(fields)` (line 234), which delegates to `redactSecrets(field)` from `grooming-redaction.ts`\n   - Runs over: raw input (the op's new memory content and patch fields)\n\n5. **Empty guard** (lines 143-145)\n   - Reject reason: `\"would create an empty memory\"`\n   - Helper: `resultingContent(op, gate)` (line 196)\n   - Runs over: **resulting content** (the content after the op is applied)\n\n6. **Duplicate guard** (lines 147-149)\n   - Reject reason: `\"would duplicate an active memory\"`\n   - Helpers: `resultingContent(op, gate)` for the resulting content, `memoryIds` for the source IDs, and `duplicatesActive(c, sources, gate.activeMemories)` (line 241) which delegates to `curationContentFingerprint` from `grooming-fingerprint.ts`\n   - Runs over: **resulting content**\n\n7. **Resurrection guard** (lines 150-152)\n   - Reject reason: `\"would resurrect archived content\"`\n   - Helpers: `resultingContent(op, gate)` for the resulting content, and `matchesTombstone(c, gate.tombstoneRefs)` from `grooming-fingerprint.ts`\n   - Runs over: **resulting content**\n\nThe guards that run over the op's resulting content rather than its raw input are:\n- Empty guard\n- Duplicate guard\n- Resurrection guard\n\nThese three all use `resultingContent(op, gate)` which computes what the memory would look like after the operation is applied (including applying the patch for updates).\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

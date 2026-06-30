@@ -1,0 +1,25 @@
+All seven hard guards live in `validateOne` inside **`packages/core/src/grooming-validate.ts`** (line 111). Here they are in execution order:
+
+| # | Guard | Fixed reject reason | Helper(s) delegated to | Operates on |
+|---|-------|---------------------|------------------------|-------------|
+| 1 | **Referential** — every `source_memory_ids` entry must exist in the evidence bundle | `"references a memory not in the evidence"` | `referencedMemoryIds(op)` (line 161) | **Raw input** (`source_memory_ids`) |
+| 2 | **Proposed-source** — mutating ops (`archive`, `update`, `merge`, `split`) may not target a `proposed` memory | `"operates on a proposed memory"` | `MUTATES_SOURCE` set (line 70) + `gate.items.get(id)?.status` | **Raw input** (source IDs + evidence status) |
+| 3 | **Slice-boundary** — an `update` may not change the `visibility` field | `"would change a slice-boundary field (visibility)"` | `patchTouchesBoundary(patch)` (line 217) | **Raw input** (`op.patch`) |
+| 4 | **Secret** — reject any op carrying secret-looking content in title, body, tags, or `applies_to` | `"contains secret-looking material"` | `newMemoriesOf(op)` (line 176), `memoryHasSecret` (line 221), `patchHasSecret` (line 225), `textHasSecret` (line 234) → ultimately delegates to `redactSecrets` from `grooming-redaction.ts` | **Raw input** (new-memory fields / patch fields) |
+| 5 | **Empty** — resulting title or body must not be blank | `"would create an empty memory"` | `resultingContent(op, gate)` (line 196) | **Resulting/derived content** |
+| 6 | **Duplicate** — resulting content must not fingerprint-match any active memory (excluding the op's own sources) | `"would duplicate an active memory"` | `resultingContent(op, gate)` (line 196), `duplicatesActive()` (line 241) → uses `curationContentFingerprint` from `grooming-fingerprint.ts` | **Resulting/derived content** |
+| 7 | **Resurrection** — resulting content must not match any tombstoned (archived) content | `"would resurrect archived content"` | `resultingContent(op, gate)` (line 196), `matchesTombstone()` from `grooming-fingerprint.ts` | **Resulting/derived content** |
+
+---
+
+### Guards that run over *resulting* (derived) content
+
+Guards **5–7** (Empty, Duplicate, Resurrection) operate on the **post-apply content** computed by `resultingContent(op, gate)` (line 196). For `update` ops this means the patch is merged over the existing memory first:
+
+```ts
+// line 207 — the merge logic
+const title = op.patch.title ?? existing.title;
+const body  = op.patch.body  ?? existing.body;
+```
+
+This ensures the empty/duplicate/resurrection checks validate the *final state* of the memory, not just the raw patch payload. Guards 1–4 inspect the operation's literal input fields before any transformation.

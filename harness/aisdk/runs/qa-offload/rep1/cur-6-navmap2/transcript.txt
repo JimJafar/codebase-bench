@@ -1,0 +1,89 @@
+Now I have the complete picture. Here is the full trace of secret redaction/rejection across every layer of a grooming run:
+
+---
+
+## Layer 1: Evidence Gathering — `gatherMemoryEvidence` in `packages/core/src/grooming-evidence.ts`
+
+**Function:** `gatherMemoryEvidence(source, slice, caps)` (L149)
+
+This is the **first** redaction layer. Raw memory records from the `GroomingMemorySource` are scrubbed before they ever reach the LLM prompt.
+
+- **Active/proposed memories**: Each record's `title` and `body` are passed through the helper `redact(value, stats)` (L223), which calls `redactSecrets(value)` from `grooming-redaction.ts`. The redacted text is what ends up in the `MemoryEvidenceItem` (L195–196).
+- **Tombstones**: The emitted `title` is redacted (L211). The `body` is **never emitted** — only its fingerprint is computed via `curationContentFingerprint(rec.title, rec.body)` (L218), which itself redacts before hashing (see Layer 1b below).
+- **Audit**: A running `redactionCount` is accumulated in `GatherStats` and reported on the final `MemoryEvidenceBundle.redactionCount` (L183).
+
+### Layer 1b: Fingerprinting — `curationContentFingerprint` in `packages/core/src/grooming-fingerprint.ts`
+
+**Function:** `curationContentFingerprint(title, body)` (L61)
+
+The "curation fingerprint contract" (L55–59): **redact secrets, THEN fingerprint**. Both tombstone gathering and the pre-pass candidate check use this pair, so a secret-bearing memory can't slip the resurrection guard via a raw-vs-redacted fingerprint mismatch:
+
+```ts
+export function curationContentFingerprint(title: string, body: string): string {
+  return contentFingerprint(redactSecrets(title).redacted, redactSecrets(body).redacted);
+}
+```
+
+The companion `curationNormalizedTitle(title)` (L66) does the same for the secondary resurrection key.
+
+---
+
+## Layer 2: Prompt Assembly — `buildCuratorPrompt` in `packages/core/src/curator-prompt.ts`
+
+**Function:** `buildGroomingUserContent(input)` (L197)
+
+The evidence bundle (already redacted at Layer 1) is serialized into the user message. Two additional redaction points:
+
+- **Operator addendum**: The `promptAddendum` (user-authored steering text) is redacted via the local `redact(value)` helper (L162) before being injected (L234).
+- **Intake mode** (for completeness): The submission text and candidate evidence are also redacted at this layer (L170–179, L185).
+
+The system prompt itself carries the rule: *"Never put secrets or credentials in any field"* (L113 in `GROOMING_MODE`), instructing the LLM not to emit secrets.
+
+---
+
+## Layer 3: Validation — `validateOperations` in `packages/core/src/grooming-validate.ts`
+
+**Function:** `validateOperations(operations, context)` (L77) → `validateOne(op, gate)` (L111)
+
+This is the **hard-reject** layer. After the LLM returns operations, each one is checked by code (not the model). The secret gate is at L134–138:
+
+```ts
+// 4. Secret — never write secret-looking content.
+const newMemories = newMemoriesOf(op);
+if (newMemories.some(memoryHasSecret) || (op.type === "update" && patchHasSecret(op.patch))) {
+  return reject("contains secret-looking material");
+}
+```
+
+The detection functions:
+
+- **`memoryHasSecret(m)`** (L221): Checks `title`, `body`, `tags`, and `applies_to` fields of a `GroomingMemoryInput`.
+- **`patchHasSecret(patch)`** (L225): Same fields on a `GroomingMemoryPatch`.
+- **`textHasSecret(fields)`** (L234): The shared detector — calls `redactSecrets(field).count > 0` on each field. If any field matches a secret pattern, the operation is **hard-rejected** with reason `"contains secret-looking material"`.
+
+This catches secrets the LLM might have **hallucinated** or **invented** in its output — even if the evidence it was given was already clean.
+
+---
+
+## Layer 4: Apply & Audit Recording — `applyOperations` in `packages/core/src/grooming-apply.ts`
+
+**Function:** `applyOperations(validated, context, deps)` (L84) → `record(deps, op, ...)` (L350)
+
+The final redaction layer is in the audit trail:
+
+- **Rejected operations** (L99–104): The payload is **not persisted** — only the value-free rejection reason is recorded. Comment at L100–101: *"A rejected op may have been rejected FOR its content (e.g. secrets), so its payload is not persisted."*
+- **Accepted operations' rationale** (L360): The rationale string is redacted via `redactSecrets(rationale).redacted` before being stored in the `CurationOperation` audit row. Comment at L367–370: *"EXCLUDES the raw rationale (recorded separately, redacted) since an accepted op's rationale prose could still carry a model-hallucinated secret."*
+- **Operation payload** (L371–386): For accepted ops, the content fields (title, body, patch, etc.) are recorded as-is because they already passed the §10.5 secret guard in Layer 3.
+
+---
+
+## Why Both Layers?
+
+The two-layer design (redact at gather time AND hard-reject at validation) exists because they defend against **different threat vectors**:
+
+| Layer | What it prevents | Where |
+|-------|------------------|-------|
+| **Gather-time redaction** (Layer 1) | Prevents secret values from **reaching the LLM provider at all**. The spec comment in `grooming-redaction.ts` L5–7 is explicit: *"catching secrets at output-validation time is too late, since the value would already have been sent to the LLM."* | `gatherMemoryEvidence` → `redactSecrets` |
+| **Validation-time rejection** (Layer 3) | Catches secrets the LLM **hallucinated or invented** in its output — content that was never in the evidence but appeared in the model's proposed memory title/body/patch. Also catches secrets in the operator addendum that the model might have echoed. | `validateOperations` → `memoryHasSecret` / `patchHasSecret` |
+
+In short: **Layer 1** keeps secrets out of the prompt (defence-in-depth at the trust boundary with the LLM provider). **Layer 3** keeps secrets out of the store (defence-in-depth against model hallucination or prompt injection). Neither alone is sufficient.

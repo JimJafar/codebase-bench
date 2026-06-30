@@ -1,0 +1,10 @@
+{
+  "main_peak": 10590,
+  "main_compute": 9830,
+  "main_requests": 4,
+  "sub_peak": 5390,
+  "sub_compute": 17949,
+  "sub_requests": 18,
+  "total_peak": 10590,
+  "total_compute": 27779
+}

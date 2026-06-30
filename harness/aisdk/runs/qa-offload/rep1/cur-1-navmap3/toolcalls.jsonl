@@ -1,0 +1,16 @@
+{"t":1782854044581,"tool":"map_expand","path":"packages/core/src/grooming-output.ts","found":true}
+{"t":1782854044581,"tool":"map_expand","path":"packages/core/src/curator-apply-policy.ts","found":true}
+{"t":1782854044581,"tool":"map_expand","path":"packages/core/src/grooming-validate.ts","found":true}
+{"t":1782854044581,"tool":"map_expand","path":"packages/core/src/intake/judge.ts","found":true}
+{"t":1782854048821,"tool":"view","path":"packages/core/src/grooming-output.ts","start":1,"end":160}
+{"t":1782854048821,"tool":"view","path":"packages/core/src/grooming-validate.ts","start":1,"end":160}
+{"t":1782854048821,"tool":"view","path":"packages/core/src/intake/judge.ts","start":1,"end":135}
+{"t":1782854048821,"tool":"view","path":"packages/core/src/curator-apply-policy.ts","start":1,"end":89}
+{"t":1782854059907,"tool":"map_expand","path":"packages/core/src/intake/apply.ts","found":true}
+{"t":1782854059907,"tool":"map_expand","path":"packages/core/src/grooming-apply.ts","found":true}
+{"t":1782854062572,"tool":"view","path":"packages/core/src/intake/apply.ts","start":1,"end":160}
+{"t":1782854062572,"tool":"view","path":"packages/core/src/grooming-apply.ts","start":1,"end":160}
+{"t":1782854070742,"tool":"view","path":"packages/core/src/intake/apply.ts","start":158,"end":265}
+{"t":1782854070742,"tool":"view","path":"packages/core/src/grooming-apply.ts","start":158,"end":317}
+{"t":1782854077434,"tool":"view","path":"packages/core/src/grooming-validate.ts","start":160,"end":277}
+{"t":1782854082222,"tool":"view","path":"packages/core/src/grooming-worker.ts","start":1,"end":160}

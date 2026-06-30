@@ -42,19 +42,32 @@ const marvin = createOpenAICompatible({ name: 'marvin', baseURL: BASE_URL, apiKe
 // Read-offload sub-agent (navmap3): a small read-only loop with its OWN context that
 // investigates one question and returns a concise distilled answer. Its file reads stay
 // in ITS context, not the main loop's. Shares the same model + telemetry window.
+//
+// Telemetry split: the sub-agent hits the same llama-swap, so its requests land in the
+// same /api/metrics stream as the main loop. Main loop and sub-agent run SERIALLY (the
+// main loop awaits this tool), so we can attribute requests by recording the metrics
+// index window [start,end) each sub-agent run occupies. subWindows is consumed at the
+// end to tag each metric entry main|sub, so the main-loop peak is reported uncontaminated.
+const subWindows = [];
 async function runSubAgent(question) {
+  const subStart = await metricsLen();
   const subTools = { ...baseTools(WORKDIR, log), ...navmapTools(WORKDIR, log) };
   delete subTools.edit_file; // read-only
-  const res = await generateText({
-    model: marvin(MODEL), temperature: 0, seed: 42,
-    stopWhen: stepCountIs(8),
-    tools: subTools,
-    system: 'You are a code investigator. Read the code with the tools and answer the question concisely '
-      + 'and precisely, citing `symbolName` in `path/to/file.ts`. Return ONLY the distilled answer — do not '
-      + 'paste large code blocks. If you cannot find something, say so briefly.',
-    prompt: question,
-    abortSignal: ctrl.signal,
-  });
+  let res;
+  try {
+    res = await generateText({
+      model: marvin(MODEL), temperature: 0, seed: 42,
+      stopWhen: stepCountIs(8),
+      tools: subTools,
+      system: 'You are a code investigator. Read the code with the tools and answer the question concisely '
+        + 'and precisely, citing `symbolName` in `path/to/file.ts`. Return ONLY the distilled answer — do not '
+        + 'paste large code blocks. If you cannot find something, say so briefly.',
+      prompt: question,
+      abortSignal: ctrl.signal,
+    });
+  } finally {
+    subWindows.push([subStart, await metricsLen()]);
+  }
   return res.text || '(sub-agent returned nothing)';
 }
 
@@ -96,6 +109,19 @@ if (ARM === 'serena') {
   Object.assign(tools, readOffloadTool(log, runSubAgent));
   mapText = await fs.readFile(PRIME_FILE, 'utf8');
   console.error(`[navmap3 arm] prime ~${Math.round(mapText.length / 4)} tok; tools: ${Object.keys(tools).join(', ')}`);
+} else if (ARM === 'navmap3x') {
+  // FORCED read-offload: like navmap3 but the main loop has NO direct code-body reader
+  // (no view, no grep, no bash) — only the level-1 index, map_expand (signatures/pointers),
+  // and investigate. The ONLY path to actual code is delegating to the sub-agent, so this
+  // isolates the architecture question idea #3 really asks: with all reading offloaded, does
+  // the main loop stay lean (main_peak) at held recall? (navmap3 showed the model won't CHOOSE
+  // to offload when view is available; this measures the mechanism's ceiling when it must.)
+  delete tools.read_file; delete tools.grep; delete tools.bash;
+  if (!MAP_FILE || !PRIME_FILE) { console.error('navmap3x arm needs --map-file (full) and --prime-file (level1)'); process.exit(64); }
+  Object.assign(tools, mapExpandTool(MAP_FILE, log));
+  Object.assign(tools, readOffloadTool(log, runSubAgent));
+  mapText = await fs.readFile(PRIME_FILE, 'utf8');
+  console.error(`[navmap3x arm] prime ~${Math.round(mapText.length / 4)} tok; tools: ${Object.keys(tools).join(', ')}`);
 }
 
 let system = SYSTEM_FILE
@@ -127,6 +153,19 @@ if (ARM === 'navmap' && mapText) {
          + 'sub-agent reads in its own context and returns a concise answer, keeping your context lean.']
       : []),
     'Do not read whole files or grep blindly; navigate via the index. Keep your context lean.',
+    '\n' + mapText,
+  ].join('\n');
+} else if (ARM === 'navmap3x' && mapText) {
+  system += [
+    '\n\n## How to navigate this repo',
+    'Below is a REPO INDEX: every source file with the NAMES of its exported symbols. You CANNOT read',
+    'code files directly — you have no file reader. To learn anything about the actual code you MUST',
+    'delegate. Workflow:',
+    '1. Find the relevant symbols/files in the index, and optionally `map_expand("<file>")` for signatures.',
+    '2. Call `investigate("<specific question>")` — a sub-agent reads the code in its own context and',
+    '   returns a concise, citation-rich answer. Ask focused questions; make as many investigate calls',
+    '   as you need. Build your final answer from the sub-agent\'s findings.',
+    'Keep your own context for findings, never code dumps.',
     '\n' + mapText,
   ].join('\n');
 }
@@ -162,9 +201,28 @@ const diff = execFileSync('git', ['-C', WORKDIR, 'diff']).toString();
 await fs.writeFile(`${OUT}/agent.diff`, diff);
 if (outcome === 'completed' && diff.trim() === '') outcome = 'empty-patch';
 
-// Telemetry slice from llama-swap.
+// Telemetry slice from llama-swap. Tag each entry main|sub by whether its absolute index
+// falls inside a sub-agent window (navmap3 read-offload). For non-navmap3 arms subWindows
+// is empty, so everything is "main" and the output is unchanged.
 let metrics = [];
-try { const all = await (await fetch(METRICS_URL)).json(); metrics = all.slice(mBefore); } catch {}
+let metricsSplit = null;
+try {
+  const all = await (await fetch(METRICS_URL)).json();
+  metrics = all.slice(mBefore).map((e, idx) => {
+    const abs = mBefore + idx;
+    const origin = subWindows.some(([a, b]) => abs >= a && abs < b) ? 'sub' : 'main';
+    return { ...e, origin };
+  });
+  const peakOf = (es) => Math.max(0, ...es.map((e) => (e.tokens?.input_tokens || 0) + (e.tokens?.cache_tokens || 0)));
+  const compOf = (es) => es.reduce((s, e) => s + (e.tokens?.input_tokens || 0), 0);
+  const main = metrics.filter((e) => e.origin === 'main');
+  const sub = metrics.filter((e) => e.origin === 'sub');
+  metricsSplit = {
+    main_peak: peakOf(main), main_compute: compOf(main), main_requests: main.length,
+    sub_peak: peakOf(sub), sub_compute: compOf(sub), sub_requests: sub.length,
+    total_peak: peakOf(metrics), total_compute: compOf(metrics),
+  };
+} catch {}
 
 await Promise.all([
   fs.writeFile(`${OUT}/outcome.txt`, outcome),
@@ -174,9 +232,12 @@ await Promise.all([
   fs.writeFile(`${OUT}/toolcalls.jsonl`, toolLog.map(JSON.stringify).join('\n')),
   fs.writeFile(`${OUT}/usage.json`, JSON.stringify(usage ?? {}, null, 2)),
   fs.writeFile(`${OUT}/metrics.json`, JSON.stringify(metrics)),
+  fs.writeFile(`${OUT}/metrics-split.json`, JSON.stringify(metricsSplit ?? {}, null, 2)),
 ]);
 
 const toolCounts = toolLog.reduce((a, t) => ((a[t.tool] = (a[t.tool] || 0) + 1), a), {});
 console.error(`\narm=${ARM} outcome=${outcome} wall_ms=${wallMs} steps=${steps.length} diff_bytes=${diff.length}`);
 console.error(`tool calls: ${JSON.stringify(toolCounts)}`);
+if (metricsSplit && metricsSplit.sub_requests > 0)
+  console.error(`telemetry: main_peak=${metricsSplit.main_peak} (compute ${metricsSplit.main_compute}, ${metricsSplit.main_requests} req) | sub_peak=${metricsSplit.sub_peak} (compute ${metricsSplit.sub_compute}, ${metricsSplit.sub_requests} req)`);
 console.log(outcome);

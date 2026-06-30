@@ -1,0 +1,6 @@
+{"t":1782854660099,"tool":"grep","pattern":"validateOne"}
+{"t":1782854661492,"tool":"map_expand","path":"packages/core/src/grooming-validate.ts","found":true}
+{"t":1782854662941,"tool":"view","path":"packages/core/src/grooming-validate.ts","start":1,"end":160}
+{"t":1782854666614,"tool":"view","path":"packages/core/src/grooming-validate.ts","start":161,"end":277}
+{"t":1782854669871,"tool":"map_expand","path":"packages/core/src/grooming-redaction.ts","found":true}
+{"t":1782854671292,"tool":"map_expand","path":"packages/core/src/grooming-fingerprint.ts","found":true}

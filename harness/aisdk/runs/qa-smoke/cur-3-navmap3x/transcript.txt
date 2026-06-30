@@ -1,0 +1,26 @@
+## `validateOne` — Hard Guards in Execution Order
+
+All seven guards live in **`packages/core/src/grooming-validate.ts`** inside the `validateOne` function (line 111). They are applied sequentially; the first failure short-circuits.
+
+| # | Guard | Fixed reject reason | Helper(s) delegated to | Operates on |
+|---|-------|---------------------|------------------------|-------------|
+| 1 | **Referential integrity** | `"references a memory not in the evidence"` | `referencedMemoryIds(op)` (line 161) | **Raw input** — the op's `source_memory_ids` / `source_memory_id` fields |
+| 2 | **Proposed-source protection** | `"operates on a proposed memory"` | `MUTATES_SOURCE` constant (line 70) + `gate.items.get(id)?.status` lookup | **Raw input** — source IDs cross-checked against evidence status |
+| 3 | **Slice-boundary (visibility)** | `"would change a slice-boundary field (visibility)"` | `patchTouchesBoundary(patch)` (line 217) | **Raw input** — the op's `patch` object |
+| 4 | **Secret detection** | `"contains secret-looking material"` | `newMemoriesOf(op)` (line 176) → `memoryHasSecret` (line 221) / `patchHasSecret` (line 225) → `textHasSecret` (line 234) → `redactSecrets` from `grooming-redaction.ts` | **Raw input** — the op's new-memory fields and patch fields |
+| 5 | **Empty content** | `"would create an empty memory"` | `resultingContent(op, gate)` (line 196) | **Resulting content** — for `update`, the patch merged over the existing memory; for others, the raw new memory |
+| 6 | **Duplicate detection** | `"would duplicate an active memory"` | `resultingContent(op, gate)` (line 196) → `duplicatesActive` (line 241) → `curationContentFingerprint` from `grooming-fingerprint.ts` | **Resulting content** |
+| 7 | **Resurrection detection** | `"would resurrect archived content"` | `resultingContent(op, gate)` (line 196) → `matchesTombstone` from `grooming-fingerprint.ts` | **Resulting content** |
+
+---
+
+### Guards that run over resulting (post-operation) content
+
+Guards **5, 6, and 7** all call `resultingContent(op, gate)` (line 196), which computes what the memory would look like *after* the operation is applied:
+
+- For `create` ops the resulting content is simply the new memory fields.
+- For `update` ops it merges the patch over the existing memory from the evidence gate.
+- For `merge` ops it produces the merged output memory.
+- For `split` ops it produces each split replacement's content.
+
+Guards **1–4** inspect only the op's raw input fields (source IDs, patch shape, literal text) without computing the post-operation state.

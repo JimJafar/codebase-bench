@@ -1,0 +1,81 @@
+Now I have the complete picture. Here's the answer:
+
+---
+
+## Two HTTP Listeners
+
+The HTTP layer creates two `node:http` servers via `createHttpServer` in [`packages/mcp-server/src/http/server.ts`](packages/mcp-server/src/http/server.ts), each with a different `surface`:
+
+### 1. **Public** surface (the published port)
+
+Serves these paths (from [`createRouteHandler`](packages/mcp-server/src/http/routes.ts) lines 88–160):
+- `GET /healthz` — health probe (unauthenticated)
+- `GET /primer.md` — primer document (unauthenticated by design)
+- `GET /mcp` — MCP capability info
+- `POST /mcp` — MCP JSON-RPC tool calls
+- `POST /transcript` — transcript intake (line 161+)
+- Anything else → 404 (including `/trpc/*`)
+
+### 2. **Internal** surface (loopback / docker-network only)
+
+Serves only one path (from [`createRouteHandler`](packages/mcp-server/src/http/routes.ts) lines 76–83):
+- `/trpc/*` — the admin tRPC API
+- Anything else → 404
+
+---
+
+## Role Resolution by `authenticateMcp`
+
+[`authenticateMcp`](packages/mcp-server/src/http/auth.ts) (line 64) resolves role based on the `surface` parameter:
+
+| Surface | Resolved role | Mechanism |
+|---------|--------------|-----------|
+| `"internal"` | **`"admin"`** | Line 70: `if (surface === "internal") return { role: "admin" }` — no bearer needed, the socket is the boundary |
+| `"public"` | **`"agent"`** or **`null`** | Lines 74–81: tries agent token match → `{ role: "agent" }`; falls back to `allowNoAuth` bypass → `{ role: "agent" }`; otherwise `null` (401) |
+
+---
+
+## Why `/mcp` Can Never Resolve to Admin
+
+Two layers of defense:
+
+1. **Routing isolation** (ADR 0008 P1): `/mcp` is only handled on the `"public"` surface (line 142 of `routes.ts`). The `"internal"` surface 404s everything except `/trpc/*` (line 83).
+
+2. **No admin branch in the public path** (ADR 0008 P3): In `authenticateMcp`, the admin return (`return { role: "admin" }`) is gated behind `if (surface === "internal")` (line 70). The public surface path only ever returns `{ role: "agent" }` (from `resolveAgent` or the `allowNoAuth` bypass) or `null`. There is **deliberately no code path** that resolves to admin on the public surface.
+
+The comment at line 58–62 of `auth.ts` states this explicitly:
+> "Public /mcp: AGENT-ROLE ONLY. There is deliberately NO branch that resolves to admin here, so a network peer can never reach an admin action on the published port"
+
+---
+
+## Where the `adminOnly` Gate Is Actually Enforced
+
+The `adminOnly` gate exists in two places:
+
+### For MCP tools (unused)
+
+In [`callTool`](packages/mcp-server/src/mcp/dispatch.ts) (lines 87–88):
+```ts
+if (tool.adminOnly && context.role !== "admin") {
+  throw new Error(`Tool ${name} requires admin authorization.`);
+}
+```
+
+However, **none of the seven tools** (`recall`, `remember`, `flagMemory`, `storeHandoff`, `listHandoffs`, `claimHandoff`, `searchReferences`) set `adminOnly: true` — confirmed by grep returning zero matches in `packages/mcp-server/src/mcp/tools/`. The MCP tool surface is agent-only by design; admin operations don't go through MCP tools.
+
+### For tRPC procedures (the actual enforcement)
+
+The `adminOnly` gate is **actually enforced** via [`adminProcedure`](packages/mcp-server/src/trpc/trpc.ts) (lines 17–22):
+
+```ts
+export const adminProcedure = t.procedure.use(function requireAdmin(opts) {
+  if (opts.ctx.role !== "admin") {
+    throw new TRPCError({ code: "UNAUTHORIZED" });
+  }
+  return opts.next({ ctx: opts.ctx });
+});
+```
+
+This middleware is used by **every admin tRPC router** — `auth`, `memories`, `grooming`, `intake`, `backup`, `llm`, `tokens`, `vault`, `activity`, `addendum`, `awareness`, `autoupdate`, `handoffs` — all of which are served exclusively on the internal listener. The tRPC context factory in [`createContextFactory`](packages/mcp-server/src/trpc/context.ts) (line 51) calls `authenticateMcp(req, deps.auth, "internal")`, which always returns `{ role: "admin" }`, so the `adminProcedure` middleware passes for all internal requests.
+
+**The security model**: Admin operations are protected by **network isolation** (the internal listener is never published), not by bearer tokens. The `adminProcedure` middleware is the enforcement point, but it's a formality on the internal surface — the real gate is that the socket itself is unreachable from the network.

@@ -1,0 +1,15 @@
+{"t":1782853688081,"tool":"grep","pattern":"curator"}
+{"t":1782853688081,"tool":"grep","pattern":"intake"}
+{"t":1782853688082,"tool":"grep","pattern":"grooming"}
+{"t":1782853716740,"tool":"grep","pattern":"validateOperations"}
+{"t":1782853716741,"tool":"grep","pattern":"decideApplication"}
+{"t":1782853716741,"tool":"grep","pattern":"GroomingOperation|IntakeOperation"}
+{"t":1782853725174,"tool":"read_file","path":"packages/core/src/grooming-output.ts"}
+{"t":1782853725174,"tool":"read_file","path":"packages/core/src/curator-apply-policy.ts"}
+{"t":1782853725175,"tool":"read_file","path":"packages/core/src/grooming-validate.ts"}
+{"t":1782853736102,"tool":"read_file","path":"packages/core/src/intake/judge.ts"}
+{"t":1782853736102,"tool":"read_file","path":"packages/core/src/intake/apply.ts"}
+{"t":1782853745724,"tool":"read_file","path":"packages/core/src/curator-prompt.ts"}
+{"t":1782853745724,"tool":"read_file","path":"packages/core/src/grooming-apply.ts"}
+{"t":1782853761669,"tool":"read_file","path":"packages/core/tests/curator-apply-policy.test.ts"}
+{"t":1782853766957,"tool":"read_file","path":"packages/intake-eval/src/fixture.ts"}

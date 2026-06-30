@@ -1,0 +1,21 @@
+All the information is in `packages/core/src/grooming-validate.ts`. Here is the complete breakdown of `validateOne` (line 111):
+
+## Hard Guards in Execution Order
+
+| # | Guard | Reject Reason | Helper(s) | Input or Resulting Content? |
+|---|-------|---------------|-----------|----------------------------|
+| 1 | **Referential** (line 114–117) | `"references a memory not in the evidence"` | `referencedMemoryIds(op)` (line 161) | Raw input |
+| 2 | **Proposed-source** (line 121–125) | `"operates on a proposed memory"` | `referencedMemoryIds(op)` (line 161) | Raw input |
+| 3 | **Slice-boundary** (line 130–132) | `"would change a slice-boundary field (visibility)"` | `patchTouchesBoundary(patch)` (line 217) | Raw input |
+| 4 | **Secret** (line 135–138) | `"contains secret-looking material"` | `newMemoriesOf(op)` (line 176), `memoryHasSecret(m)` (line 221), `patchHasSecret(patch)` (line 225), `textHasSecret(fields)` (line 234) → delegates to `redactSecrets(field)` in `packages/core/src/grooming-redaction.ts` | Raw input |
+| 5 | **Empty** (line 143–145) | `"would create an empty memory"` | `resultingContent(op, gate)` (line 196) | **Resulting content** |
+| 6 | **Duplicate** (line 147–149) | `"would duplicate an active memory"` | `resultingContent(op, gate)` (line 196), `duplicatesActive(content, sources, activeMemories)` (line 241) → delegates to `curationContentFingerprint(title, body)` in `packages/core/src/grooming-fingerprint.ts` | **Resulting content** |
+| 7 | **Resurrection** (line 150–152) | `"would resurrect archived content"` | `resultingContent(op, gate)` (line 196), `matchesTombstone(content, tombstoneRefs)` in `packages/core/src/grooming-fingerprint.ts` | **Resulting content** |
+
+## Guards That Run Over Resulting Content
+
+The last three guards — **empty**, **duplicate**, and **resurrection** — operate on the op's *resulting content* rather than its raw input. This is computed by `resultingContent(op, gate)` (line 196), which for an `update` op merges the patch over the existing memory (`op.patch.title ?? existing.title`, `op.patch.body ?? existing.body`), and for `create`/`merge`/`split` returns the new/replacement memory content directly.
+
+This design is explicitly documented in the file header (lines 11–12):
+
+> empty/duplicate/resurrection: applied to the RESULTING content of every op (including an update's patched memory), not just brand-new memories.
