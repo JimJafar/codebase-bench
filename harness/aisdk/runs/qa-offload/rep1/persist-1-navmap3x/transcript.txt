@@ -1,0 +1,79 @@
+## The Three Physical Persistence Mechanisms
+
+`LibrarianStore` (created by `createLibrarianStore` in `packages/core/src/store/librarian-store.ts`) writes to **three distinct durable storage backends**. All ultimately use Node's `fs.writeFileSync`, but they serve different purposes and have different organization.
+
+---
+
+### 1. Git-Backed Markdown Vault
+
+**What it stores:** All durable knowledge — memories, handoffs, inbox items, references, primer, addenda. Lives under `<dataDir>/vault/`.
+
+**Created at:** Line 231 via `createVault({ dataDir })`, with git ops from `createSyncGitOps` at line 236.
+
+**Lowest-level byte write:**
+
+| Function | File | Line |
+|----------|------|------|
+| `writeText(relPath, content)` | `packages/core/src/store/corpus/vault.ts` | **L95–99** |
+
+```typescript
+function writeText(relPath: string, content: string): void {
+  const abs = within(relPath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, "utf8");  // ← the actual byte write
+}
+```
+
+Higher-level functions like `writeDocument` (L111) delegate to `writeText`. After writing, changes are made durable via **git commit** through the `git()` closure in `packages/core/src/store/git/sync-git-ops.ts` (L84), which shells out via `execFileSync("git", args, ...)`.
+
+---
+
+### 2. JSON Sidecar Files
+
+**What it stores:** Operational metadata that must **not** be git-tracked — admin settings (including encrypted secrets), grooming/curation run bookkeeping, and intake decision logs.
+
+**Created at:** Lines 283–301 via three separate factories:
+- `createJsonSettingsStore({ filePath: "<dataDir>/settings.json" })`
+- `createJsonCurationStore({ filePath: "<dataDir>/curation-runs.json" })`
+- `createJsonIntakeStore({ filePath: "<dataDir>/intake-runs.json" })`
+
+**Lowest-level byte write:** Each uses a `writeAll()` function with the same whole-file read-modify-write pattern:
+
+| Store | Function | File | Line |
+|-------|----------|------|------|
+| Settings | `writeAll()` | `packages/core/src/store/sidecar/settings-store.ts` | **L46** (write at L51) |
+| Curation | `writeAll()` | `packages/core/src/store/sidecar/curation-store.ts` | **L88** (write at L90) |
+| Intake | `writeAll()` | `packages/core/src/store/sidecar/intake-store.ts` | **L91** (write at L93) |
+
+All three call `fs.writeFileSync(filePath, JSON.stringify(...))` directly.
+
+---
+
+### 3. Embedding Cache
+
+**What it stores:** Persisted chunk vectors so re-embedding isn't O(N²) across process restarts. Lives under `<dataDir>/embeddings-cache/` — outside the vault so it's never committed or pushed.
+
+**Created at:** Lines 256–261 via `createEmbeddingCache({ dir: "<dataDir>/embeddings-cache", modelId })`.
+
+**Lowest-level byte write:**
+
+| Function | File | Line |
+|----------|------|------|
+| `put()` | `packages/core/src/store/index/embedding-cache.ts` | **L107** (write at L113) |
+
+```typescript
+// Inside put():
+fs.writeFileSync(recordPath(relPath), JSON.stringify(record), "utf8");  // ← L113
+```
+
+Each embedding record is written as its own individual JSON file keyed by content hash.
+
+---
+
+### Summary
+
+| # | Backend | Location | Write Primitive | File |
+|---|---------|----------|-----------------|------|
+| 1 | Markdown Vault (git-tracked) | `<dataDir>/vault/` | `writeText()` → `fs.writeFileSync` | `vault.ts:98` |
+| 2 | JSON Sidecars (plain files) | `<dataDir>/*.json` | `writeAll()` → `fs.writeFileSync` | `settings-store.ts:51`, `curation-store.ts:90`, `intake-store.ts:93` |
+| 3 | Embedding Cache (per-chunk JSON) | `<dataDir>/embeddings-cache/` | `put()` → `fs.writeFileSync` | `embedding-cache.ts:113` |

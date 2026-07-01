@@ -187,8 +187,17 @@ whole point is a lean *durable* context); `analyse-reps.py` prefers it when a sp
 | cur-3     | 0.778 / 4655     | 0.778 / 11798    | 0.889 / 12223    | **0.889 / 8614**                   |
 | cur-6     | 1.000 / 42323    | 0.667 / 33524    | 0.833 / 29671    | **0.833 / 14110 (tot ~17K)**       |
 | mcp-5     | 0.800 / 15998    | 0.600 / 21361    | 0.800 / 27907    | **0.800 / 10590**                  |
-| persist-1 | 0.800 / 39391    | — (GPU fell off) | — (GPU fell off) | — (GPU fell off)                   |
-| **mean (4 complete Qs)** | **0.783 / 29591** | **0.678 / 25060** | **0.797 / 24714** | **0.881 / 12282** |
+| persist-1 | 0.800 / 39391    | 0.800 / 27747    | 0.800 / 31195    | **0.800 / 9492 (tot 35K)**         |
+| **mean (n=5)** | **0.787 / 31551** | **0.702 / 25597** | **0.798 / 26010** | **0.864 / 11724** |
+
+(persist-1's 3 offload cells were run after a GPU reset to complete the table; no error-bar reps
+were run — the flaky 5060 Ti on an M.2-to-PCIe adapter drops off the bus under sustained load, so
+long multi-run passes are deferred until a mobo upgrade gives it a native x16 slot.)
+
+**persist-1 is the cleanest single confirmation of the mechanism:** all four arms tie on recall (0.800),
+yet navmap3x cut peak 39391 → 9492 (**−76%**) — pure context savings at zero recall cost, because the
+main loop only carried distilled findings while the sub-agent absorbed the bulk reading (its own peak
+hit 35K; the main loop stayed at 9.5K).
 
 ## Read
 
@@ -214,24 +223,22 @@ whole point is a lean *durable* context); `analyse-reps.py` prefers it when a sp
    lost-in-the-middle — and note even navmap3x's *total_peak* (the sub-agent's own ceiling, 17–21K) beats
    every other arm's peak, because each sub-agent investigates ONE focused thing in a fresh context.
 
-## Verdict & next
+## Verdict (full n=5 table)
 
-Read-offload **works, and is the best lever found so far** — but only as *forced* offload (navmap3x):
-strip the main loop's direct reader so all code-reading happens in disposable sub-contexts. That gives
-−58% peak at +0.10 recall on the 4 complete questions. Open items:
-- **persist-1's 3 offload cells are missing** — GPU0 fell off the PCIe bus again mid-sweep (see below);
-  rerun just those after a reset to complete the table.
-- **n=1 per cell.** The effect is large and consistent, but reps are still owed for error bars.
-- **The real test is multi-step.** navmap3x's premise (carry findings, not code) pays off most across a
-  long task; the single-question corpus understates it. A multi-step task is the natural next substrate.
+Read-offload **works, and is the best lever found in Phase B** — but only as *forced* offload
+(navmap3x): strip the main loop's direct reader so all code-reading happens in disposable sub-contexts.
+Over all 5 questions: **recall 0.864 (+0.077 vs vanilla 0.787) at peak 11.7K (−63% vs vanilla 31.6K).**
+It wins BOTH axes; nothing else does. Cost: total compute 154K→219K (+43%) — the sub-agents' reading.
 
-## ⚠️ GPU0 PCIe falloff is REPRODUCIBLE under TP load
-Twice now, mid-sweep, GPU0 (`0000:01:00.0`) "fell off the bus" (`Unable to determine the device handle
-for GPU0: Unknown Error`; only the other GPU survives; llama-swap → "upstream command exited
-prematurely"). Sustained tensor-parallel load triggers it even with 15s inter-run cooldowns + a health
-gate. The health gate makes it *safe* (aborts instead of writing garbage) but not *avoided*. Needs root
-to recover (`sudo nvidia-smi -r -i 0` or reboot). This is a hardware/driver fault to fix before any
-longer run (reps, multi-step) is viable — otherwise every multi-hour sweep dies partway.
+## GPU falloff — root cause identified (M.2-to-PCIe adapter)
+The recurring "GPU0 lost from the bus" (`NVRM: GPU0 ... GPU lost from the bus [NV_ERR_GPU_IS_LOST]`,
+preceded by ~18 min of `NV_ERR_GPU_IN_FULLCHIP_RESET` assertions; **no PCIe AER, no thermal throttle**
+in the journal) is the **RTX 5060 Ti running on an M.2-to-PCIe adapter** — marginal link signal
+integrity that fails under sustained load. NOT tensor-parallelism per se, NOT a driver bug (nvidia-open
+610.43.02 is already newest). Fits the evidence: always GPU0 (adapter card at `0000:01:00.0`), never the
+natively-slotted 5070 Ti; and no-AER matches an adapter dropping the device rather than a root port
+logging correctable errors. jim plans a motherboard upgrade for native x16 slots. Until then, no
+multi-hour runs (error-bar reps deliberately skipped); per-run health-gating keeps failures cheap.
 
 ## Repro
 ```
@@ -242,3 +249,48 @@ git -C /tmp/e0/librarian-refs checkout feat/ts-project-references
 cd harness && REPS=1 ARMS="vanilla navmap2 navmap3 navmap3x" bash navmap/run-reps.sh "$PWD/aisdk/runs/qa-offload"
 python3 navmap/analyse-reps.py aisdk/runs/qa-offload   # main_peak-aware
 ```
+
+---
+
+# Phase B — CONCLUSION (single-question comprehension corpus)
+
+**Question:** can navigation tooling let a 27B local model answer hard comprehension questions at
+materially lower context-to-answer (peak input+cache) without losing recall? **Answer: yes — by ~2.7×,
+with higher recall — via forced read-offload.**
+
+**The arc (what each iteration taught):**
+1. **navmap** (static 14.7K map + windowed `view`): the mechanism works — compute −59%, caps whole-file
+   read blowups, collapses context variance — but a static full-detail prime is too fat a floor and
+   loses on cheap questions.
+2. **navmap2** (two-level map: 6.5K names index + `map_expand` on demand): fixed the floor; looked like
+   the winner on n=1. **But over the full corpus it is NOT robust — it underperformed vanilla on recall
+   (0.702 vs 0.787), shedding recall on cur-6 and mcp-5.** The bare map helps navigation but loses detail.
+3. **navmap3** (offload *offered* alongside `view`): **the model won't use it** — it prefers to read and
+   cite code directly, so `investigate` sits idle and the arm collapses to navmap2. Idea #3 offered ≠
+   idea #3 used.
+4. **navmap3x** (offload *forced* — main loop has no direct reader, only index + `map_expand` pointers +
+   `investigate`): **the result.** All reading is delegated to sub-agents with their own throwaway
+   context; the main loop carries only distilled findings. **+0.08 recall, −63% peak vs vanilla.**
+
+**Three durable findings:**
+1. **Forced read-offload is the strongest lever** — a small local model answers these at ~37% of
+   vanilla's context AND at higher recall. Headline cell (cur-1): recall 0.556→1.000 while peak 55K→16K.
+   Clean-control cell (persist-1): recall tied at 0.800, peak 39K→9.5K (−76%).
+2. **It's an affordance-structure result, not a tool-availability one.** You must *remove* the direct
+   reader to get the benefit; merely offering the sub-agent does nothing. This is the key design lesson.
+3. **The trade is peak-vs-total-compute.** Offload cuts *durable/peak* context sharply but raises *total*
+   GPU work +43% (sub-agents read a lot in disposable space). Correct trade for multi-step survivability
+   and against lost-in-the-middle; a poor trade if you only care about wall-clock on one short question.
+
+**Why this corpus is now played out:** a single comprehension question structurally can't exercise what
+forced-offload is *for* — carrying findings across many reads while durable context stays flat only
+pays across a long task, and the failure modes (distillation dropping a detail a later step needs;
+the main agent unable to drill down through a too-shallow summary; sub-agent latency/compute compounding)
+never get stressed on one question. Error-bar reps would add rigor but not information (effects are large
+and consistent across 5 independent questions), and they're exactly the long runs the flaky adapter kills.
+
+**Next phase (distinct experiment, deferred to post-mobo-upgrade / stable PCIe):** multi-step tasks —
+verifiable multi-file refactors/bugfixes, not comprehension Qs. That is the honest test of whether
+forced-offload is a genuine architectural win or a single-question trick, and where its failure modes
+either bite or don't. The navmap3x arm + `runSubAgent` + telemetry split are all built and ready to
+drive it.

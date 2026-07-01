@@ -1,0 +1,94 @@
+I now have the complete picture. Here are the **three physical persistence mechanisms** used by `LibrarianStore`, with the lowest-level write function for each:
+
+---
+
+## 1. Git-backed Markdown Vault
+
+**What it stores:** Memories, handoffs, inbox items, references, the primer, and curator addenda — all as `.md` files inside `<data-dir>/vault/`.
+
+**Lowest-level write function:** `writeText` in `createVault` (`packages/core/src/store/corpus/vault.ts`, line 95–99):
+
+```ts
+function writeText(relPath: string, content: string): void {
+  const abs = within(relPath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, "utf8");
+}
+```
+
+Every vault mutation flows through `Vault.writeText` (or `Vault.moveFile`/`Vault.removeFile`), then gets committed via `git.commitAll()` in `createGitOps` (`packages/core/src/store/git/git-ops.ts`, line 57–62) or the synchronous variant in `createSyncGitOps` (`packages/core/src/store/git/sync-git-ops.ts`, line 130+). The git commit is what makes the write durable — the raw `fs.writeFileSync` alone is just a working-tree change.
+
+---
+
+## 2. Sidecar JSON Files
+
+**What it stores:** Settings (including encrypted secrets), curation run/operation bookkeeping, and intake run/operation decision logs — all as plain JSON files **outside** the git vault so they are never pushed to backup remotes.
+
+| Store | File path | Factory |
+|---|---|---|
+| Settings | `<data-dir>/settings.json` | `createJsonSettingsStore` |
+| Curation runs | `<data-dir>/curation-runs.json` | `createJsonCurationStore` |
+| Intake runs | `<data-dir>/intake-runs.json` | `createJsonIntakeStore` |
+
+**Lowest-level write function:** Each sidecar store has its own `writeAll` closure that performs the actual byte write. They all follow the same pattern — whole-file read-modify-write:
+
+- `writeAll` in `createJsonSettingsStore` (`packages/core/src/store/sidecar/settings-store.ts`, line 46–55):
+  ```ts
+  function writeAll(map: Record<string, SettingEntry>): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(map, null, 2)}\n`, {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+  }
+  ```
+
+- `writeAll` in `createJsonCurationStore` (`packages/core/src/store/sidecar/curation-store.ts`, line 88–91):
+  ```ts
+  function writeAll(data: CurationData): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  }
+  ```
+
+- `writeAll` in `createJsonIntakeStore` (`packages/core/src/store/sidecar/intake-store.ts`, line 91–94):
+  ```ts
+  function writeAll(data: IntakeData): void {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  }
+  ```
+
+---
+
+## 3. Persistent Embedding Cache
+
+**What it stores:** Pre-computed chunk vectors keyed by `(modelId, relPath, contentHash)` — so process restarts don't re-embed unchanged files. Lives at `<data-dir>/embeddings-cache/<modelId>/<path>.json`, **outside** the vault (derived state, never committed).
+
+**Lowest-level write function:** `put` in `createEmbeddingCache` (`packages/core/src/store/index/embedding-cache.ts`, line 107–117):
+
+```ts
+put(relPath, contentHash, entries) {
+  const record: CacheRecord = { version: 1, modelId, path: relPath, contentHash, entries };
+  try {
+    fs.mkdirSync(modelDir, { recursive: true });
+    fs.writeFileSync(recordPath(relPath), JSON.stringify(record), "utf8");
+  } catch {
+    /* fail-soft: an unwritable cache only costs a future re-embed */
+  }
+},
+```
+
+---
+
+## Summary
+
+All three backends ultimately call `fs.writeFileSync` from Node's `node:fs` module, but the **application-level write primitive** for each is:
+
+| Backend | Write primitive | File |
+|---|---|---|
+| Git vault | `Vault.writeText` | `packages/core/src/store/corpus/vault.ts` |
+| Sidecar JSON | `writeAll` (per-store closure) | `packages/core/src/store/sidecar/settings-store.ts`, `curation-store.ts`, `intake-store.ts` |
+| Embedding cache | `EmbeddingCache.put` | `packages/core/src/store/index/embedding-cache.ts` |
+
+The sixth `fs.writeFileSync` hit (in `sync-git-ops.ts` line 210) writes a transient `GIT_ASKPASS` helper script for authenticated `git push` — it is not a durable storage backend.
