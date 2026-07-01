@@ -1,0 +1,22 @@
+The fix is complete. Here's a summary of the change:
+
+**Bug**: In `packages/core/src/grooming-validate.ts`, the `resultingContent()` function for "update" operations was returning the **pre-patch** content (`existing.title`, `existing.body`) instead of the **patched** result. This meant the empty/duplicate/resurrection guards (lines 142-152) were checking the original memory content rather than what the memory would look like after the patch was applied.
+
+**Fix** (line 207): Changed from:
+```typescript
+return [{ title: existing.title, body: existing.body }]; // BUG(patch-drop): guards see pre-patch content
+```
+To:
+```typescript
+return [{ title: op.patch.title ?? existing.title, body: op.patch.body ?? existing.body }];
+```
+
+This applies the patch using nullish coalescing (`??`), consistent with how patches are applied in `grooming-apply.ts` (the `correctedMemory` function). Now:
+- An update that would make content match a tombstone → correctly rejected as "would resurrect archived content"
+- An update that would make the body whitespace-only → correctly rejected as "would create an empty memory"  
+- An update that would make content duplicate another active memory → correctly rejected as "would duplicate an active memory"
+
+Please run the tests to verify:
+```bash
+pnpm --filter @librarian/core exec vitest run tests/grooming-validate.test.ts
+```

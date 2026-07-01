@@ -289,8 +289,54 @@ the main agent unable to drill down through a too-shallow summary; sub-agent lat
 never get stressed on one question. Error-bar reps would add rigor but not information (effects are large
 and consistent across 5 independent questions), and they're exactly the long runs the flaky adapter kills.
 
-**Next phase (distinct experiment, deferred to post-mobo-upgrade / stable PCIe):** multi-step tasks —
-verifiable multi-file refactors/bugfixes, not comprehension Qs. That is the honest test of whether
-forced-offload is a genuine architectural win or a single-question trick, and where its failure modes
-either bite or don't. The navmap3x arm + `runSubAgent` + telemetry split are all built and ready to
-drive it.
+**Next phase (distinct experiment):** multi-step tasks — verifiable refactors/bugfixes, not comprehension
+Qs. The honest test of whether forced-offload is a genuine architectural win or a single-question trick.
+The navmap3x arm + `runSubAgent` + telemetry split are built and ready to drive it. — see below.
+
+---
+
+# Multi-step phase — first cut (bug-fix task, n=1)  ⚠️ REFRAMES the thesis
+
+Substrate: the "resurrection-guard" bug-fix (`bugfix/task-resurrection.txt`, reproducible via
+`bugfix/seed-bug-substrate.sh` — the patch-drop bug in `resultingContent`, graded SWE-bench-style by a
+hidden generalisation test: edit source only, build, run target + hidden tests → all green = solved).
+Arms: **vanilla** vs **navmap3h** (HYBRID offload for editing — comprehension forced through
+`investigate` sub-agents to keep the main loop lean, but `view` kept so `edit_file` matches exact source
+at the edit site). One rep each; the whole run was ~4.5 min so no falloff risk.
+
+## Result — BOTH solved, but vanilla won on cost
+
+| arm       | outcome | peak (main) | compute      | wall  | steps | how it worked |
+|-----------|---------|-------------|--------------|-------|-------|---------------|
+| vanilla   | solved  | **12601**   | 11740        | **56s** | 9   | 2 `read_file` + 1 `grep` + `bash` to run tests; found the one file, fixed the one line |
+| navmap3h  | solved  | 20966       | 39506 total  | 200s  | 13    | **5 `investigate`** sub-agent calls + `view` at edit site + 1 `edit_file` |
+
+Both produced the **exact correct fix** (restored the patch merge; neither touched the decoy matcher).
+
+## Read — the axis is READING BREADTH, not step-count or edit-vs-comprehend
+
+1. **Offload LOST here, and the reason is the real finding.** This bug is *narrow* — the answer lives in
+   one file (`grooming-validate.ts`). Vanilla's couple of targeted whole-file reads never bloated context
+   (peak 12.6K), so there was **no context blowup for offload to prevent** — and navmap3h's 5 sub-agent
+   round-trips are *fixed overhead* that made it net-negative: higher peak (21K) AND 3.5× slower.
+2. **This bounds where forced-offload helps.** It is *variance/bloat insurance*: it pays precisely when a
+   task forces broad reading that would otherwise blow up durable context (cur-1: vanilla 55K → offload
+   16K, +recall), and it *costs* when a couple of targeted reads suffice. The deciding variable is **how
+   much reading breadth the task forces**, not single-vs-multi-step and not comprehend-vs-edit. This
+   "multi-step" task is multi-step in its edit→build→test loop but *narrow* in reading breadth — the wrong
+   task to show offload's benefit.
+3. **The hybrid design itself works.** navmap3h is a viable *editing* agent — offload-for-comprehension +
+   view-at-edit-site produced the exact right fix with a lean main loop (main_peak 21K while sub-agents
+   absorbed 20.5K of reading). So forced-offload is not "comprehension-only"; it edits correctly. It's
+   just not worth the overhead unless the task is read-broad.
+
+## Verdict & the actually-honest next test
+Forced read-offload is a **conditional** win, not a universal one: **strong when the task forces broad
+reading (context would otherwise bloat), negative when the task is narrow.** The single-question corpus
+happened to include the read-broad pathology (cur-1); this bug-fix is read-narrow, so vanilla won.
+
+The test that would genuinely stress offload: a **read-broad multi-step task** — a change that must be
+understood across MANY files before editing (e.g. rename a cross-package symbol + update every call site;
+trace a bug whose cause spans several modules). That is where a lean main loop should pull ahead again on
+peak while still landing the change. The current bug-fix substrate is too localised to show it; building
+a read-broad task is the next substrate. (n=1 throughout — directional, not settled.)

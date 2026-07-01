@@ -1,0 +1,12 @@
+Both previously failing tests now pass. The fix was in `packages/core/src/grooming-validate.ts` at line 207:
+
+**Bug**: The `resultingContent` function for "update" operations was returning the pre-patch content (`existing.title`, `existing.body`) instead of the patched content. This meant the empty/duplicate/resurrection guards were checking the wrong content.
+
+**Fix**: Changed the return value to apply the patch fields to the existing content:
+```typescript
+// Before (buggy):
+return [{ title: existing.title, body: existing.body }];
+
+// After (fixed):
+return [{ title: op.patch.title ?? existing.title, body: op.patch.body ?? existing.body }];
+```
