@@ -8,6 +8,7 @@ SERENA_URL="${SERENA_URL:-http://127.0.0.1:8767/mcp}"
 REPS="${REPS:-1}"
 TIMEOUT="${TIMEOUT:-1800}"
 MAXSTEPS="${MAXSTEPS:-50}"
+MAP="${MAP:-$HARNESS/navmap/repo-map.txt}"; PRIME="${PRIME:-$HARNESS/navmap/repo-map-l1.txt}"
 TASK="$HARNESS/bugfix/task-resurrection.txt"
 HIDDEN="$HARNESS/bugfix/grooming-validate.hidden.test.ts"
 TARGET="tests/grooming-validate.test.ts"
@@ -29,7 +30,7 @@ for arm in "${ARMS[@]}"; do
     reset_lib
     node "$HARNESS/aisdk/run-arm.mjs" --arm "$arm" --workdir "$LIB" \
       --prompt-file "$TASK" --out "$out" --timeout "$TIMEOUT" --max-steps "$MAXSTEPS" \
-      --serena-url "$SERENA_URL" || true
+      --serena-url "$SERENA_URL" --map-file "$MAP" --prime-file "$PRIME" || true
     node "$HARNESS/scorer/score-task.mjs" --workdir "$LIB" --base-sha "$BASE" --filter "$FILTER" \
       --hidden-test "$HIDDEN" --target "$TARGET" --out "$out" || echo "  (grader failed)"
     echo "  -> $(python3 -c "import json;d=json.load(open('$out/score.json'));print('outcome=%s edited=%s build=%s test=%s'%(d['outcome'],d.get('editedSrc'),d.get('buildExit'),d.get('testExit')))" 2>/dev/null)"

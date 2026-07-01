@@ -122,6 +122,20 @@ if (ARM === 'serena') {
   Object.assign(tools, readOffloadTool(log, runSubAgent));
   mapText = await fs.readFile(PRIME_FILE, 'utf8');
   console.error(`[navmap3x arm] prime ~${Math.round(mapText.length / 4)} tok; tools: ${Object.keys(tools).join(', ')}`);
+} else if (ARM === 'navmap3h') {
+  // HYBRID offload — for EDITING tasks. Forced comprehension-offload like navmap3x
+  // (no grep/bash/read_file, so understanding the codebase must go through `investigate`
+  // sub-agents that keep the main loop lean), BUT keeps `view` so the agent can read the
+  // EXACT lines it is about to change — edit_file needs precise source text that a
+  // distilled summary won't give. The design under test: can a lean main loop and correct
+  // edits coexist? Delegate understanding; read directly only at the edit site.
+  delete tools.read_file; delete tools.grep; delete tools.bash;
+  Object.assign(tools, navmapTools(WORKDIR, log));            // view (edit-site reads)
+  if (!MAP_FILE || !PRIME_FILE) { console.error('navmap3h arm needs --map-file (full) and --prime-file (level1)'); process.exit(64); }
+  Object.assign(tools, mapExpandTool(MAP_FILE, log));
+  Object.assign(tools, readOffloadTool(log, runSubAgent));
+  mapText = await fs.readFile(PRIME_FILE, 'utf8');
+  console.error(`[navmap3h arm] prime ~${Math.round(mapText.length / 4)} tok; tools: ${Object.keys(tools).join(', ')}`);
 }
 
 let system = SYSTEM_FILE
@@ -166,6 +180,21 @@ if (ARM === 'navmap' && mapText) {
     '   returns a concise, citation-rich answer. Ask focused questions; make as many investigate calls',
     '   as you need. Build your final answer from the sub-agent\'s findings.',
     'Keep your own context for findings, never code dumps.',
+    '\n' + mapText,
+  ].join('\n');
+} else if (ARM === 'navmap3h' && mapText) {
+  system += [
+    '\n\n## How to navigate this repo',
+    'Below is a REPO INDEX: every source file with the NAMES of its exported symbols. Use it to work in',
+    'two modes and keep your own context lean:',
+    '1. UNDERSTAND (delegate): to learn how the code works — locate a bug, trace behaviour across files —',
+    '   call `investigate("<specific question>")`. A sub-agent reads in its OWN context and returns a',
+    '   concise, citation-rich answer (file + `symbol` + line). Do this for all comprehension; you have no',
+    '   grep and no whole-file reader, so investigate is how you explore. Make as many calls as you need.',
+    '2. EDIT (read directly, narrowly): once investigate has told you the exact file + lines to change,',
+    '   use `map_expand("<file>")` then `view(path, start_line)` to read ONLY those few lines, so your',
+    '   `edit_file` matches the real source text. Do not view widely — view only the edit site.',
+    'Carry findings, not code dumps. Delegate to understand; read directly only where you edit.',
     '\n' + mapText,
   ].join('\n');
 }
