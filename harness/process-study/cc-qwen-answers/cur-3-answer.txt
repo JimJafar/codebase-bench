@@ -1,0 +1,55 @@
+Here's the complete breakdown of every hard guard `validateOne` applies, in execution order, from `packages/core/src/grooming-validate.ts`:
+
+---
+
+### Guard 1 — Referential
+- **Line:** 115–117
+- **Reject reason:** `"references a memory not in the evidence"`
+- **Delegates to:** `referencedMemoryIds(op)` (§161–173) to extract the ids, then checks each against `gate.items.has(id)`
+- **Input vs. result:** Runs over the **raw input** (the operation's `source_memory_ids` / `source_memory_id`)
+
+### Guard 2 — Proposed-source
+- **Line:** 121–125
+- **Reject reason:** `"operates on a proposed memory"`
+- **Delegates to:** `referencedMemoryIds(op)` for ids, then `gate.items.get(id)?.status === "proposed"` — only runs when `MUTATES_SOURCE.has(op.type)` (archive, update, merge, split)
+- **Input vs. result:** Runs over the **raw input** (the referenced source ids and their evidence status)
+
+### Guard 3 — Slice-boundary
+- **Line:** 130–132
+- **Reject reason:** `"would change a slice-boundary field (visibility)"`
+- **Delegates to:** `patchTouchesBoundary(op.patch)` (§217–219), which checks `patch.visibility !== undefined`
+- **Input vs. result:** Runs over the **raw input** (the update patch fields as provided)
+
+### Guard 4 — Secret
+- **Line:** 135–138
+- **Reject reason:** `"contains secret-looking material"`
+- **Delegates to:** `newMemoriesOf(op)` (§176–187) for new-memory ops, then `memoryHasSecret(m)` (§221–223) → `textHasSecret(fields)` (§234–236) → `redactSecrets(field)` from `grooming-redaction.js`. For updates, delegates to `patchHasSecret(op.patch)` (§225–232) → same `textHasSecret` chain.
+- **Input vs. result:** Runs over the **raw input** (the operation's raw memory/patch fields)
+
+### Guard 5 — Empty
+- **Line:** 143–145
+- **Reject reason:** `"would create an empty memory"`
+- **Delegates to:** `resultingContent(op, gate)` (§196–212) to compute resulting content, then checks `title.trim() === "" || body.trim() === ""`
+- **Input vs. result:** Runs over the **resulting content** (for an `update`, this is the patch merged over the existing memory's title/body)
+
+### Guard 6 — Duplicate
+- **Line:** 147–149
+- **Reject reason:** `"would duplicate an active memory"`
+- **Delegates to:** `resultingContent(op, gate)` for content, then `duplicatesActive(c, sources, gate.activeMemories)` (§241–250), which compares `curationContentFingerprint` against every active memory (excluding the op's own sources)
+- **Input vs. result:** Runs over the **resulting content**
+
+### Guard 7 — Resurrection
+- **Line:** 150–152
+- **Reject reason:** `"would resurrect archived content"`
+- **Delegates to:** `resultingContent(op, gate)` for content, then `matchesTombstone(c, gate.tombstoneRefs)` from `grooming-fingerprint.js`
+- **Input vs. result:** Runs over the **resulting content**
+
+---
+
+### Summary: which guards run over resulting content?
+
+The last **three** guards — **Empty**, **Duplicate**, and **Resurrection** — all operate on the op's *resulting content* rather than its raw input. This is the key distinction called out in the file's own header comment (§10–12):
+
+> *"empty/duplicate/resurrection: applied to the RESULTING content of every op (including an update's patched memory), not just brand-new memories."*
+
+The `resultingContent(op, gate)` helper (§196–212) is what bridges the two: for `create`/`merge`/`split` it returns the raw replacement memory; for `update` it applies the patch over the existing memory (`op.patch.title ?? existing.title`) so the guards see the final state that would land in the store.

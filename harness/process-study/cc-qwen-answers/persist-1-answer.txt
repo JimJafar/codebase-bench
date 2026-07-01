@@ -1,0 +1,76 @@
+Here are the **three distinct durable storage backends** the `LibrarianStore` writes to, with the lowest-level write primitive in each:
+
+---
+
+### 1. Git Vault — markdown corpus files
+
+**Location:** `<dataDir>/vault/` (an Obsidian-style markdown directory under git version control)
+
+**What it stores:** memories, handoffs, the primer, curator addenda, inbox items, references, archive — all durable knowledge.
+
+**Lowest-level write:** `writeText` in [`packages/core/src/store/corpus/vault.ts`](packages/core/src/store/corpus/vault.ts) (line 95):
+
+```typescript
+function writeText(relPath: string, content: string): void {
+  const abs = within(relPath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, "utf8");   // ← the byte write
+}
+```
+
+Every markdown write (memory create/update, handoff store, primer update, addendum write, inbox submission) flows through `vault.writeText()`. Durability is then sealed by `git.commitAll()` in [`packages/core/src/store/git/sync-git-ops.ts`](packages/core/src/store/git/sync-git-ops.ts) (line 130), which shells out to `git add -A` + `git commit -m`.
+
+---
+
+### 2. Sidecar JSON files — settings, curation runs, intake runs
+
+**Location:** `<dataDir>/settings.json`, `<dataDir>/curation-runs.json`, `<dataDir>/intake-runs.json` — plain JSON files **outside** the git vault (never committed or pushed).
+
+**What they store:**
+- `settings.json` — admin secrets (AES-256-GCM encrypted LLM tokens), configuration
+- `curation-runs.json` — grooming run/operation bookkeeping
+- `intake-runs.json` — intake sweep decision log
+
+**Lowest-level write:** Each sidecar store has a private `writeAll` function that serializes and writes the entire file:
+
+| Store | File | Function | Source |
+|---|---|---|---|
+| Settings | `settings.json` | `writeAll(map)` | [`sidecar/settings-store.ts:46`](packages/core/src/store/sidecar/settings-store.ts) → `fs.writeFileSync(filePath, ..., { mode: 0o600 })` (line 51) |
+| Curation | `curation-runs.json` | `writeAll(data)` | [`sidecar/curation-store.ts:88`](packages/core/src/store/sidecar/curation-store.ts) → `fs.writeFileSync(filePath, ..., "utf8")` (line 90) |
+| Intake | `intake-runs.json` | `writeAll(data)` | [`sidecar/intake-store.ts:91`](packages/core/src/store/sidecar/intake-store.ts) → `fs.writeFileSync(filePath, ..., "utf8")` (line 93) |
+
+All three use the same whole-file read-modify-write pattern. The settings store adds `mode: 0o600` (owner-only) because it holds ciphertext.
+
+---
+
+### 3. Embedding cache — derived vector state
+
+**Location:** `<dataDir>/embeddings-cache/<modelId>/<encodedPath>.json` — per-file JSON records **outside** the vault.
+
+**What it stores:** chunk-level embedding vectors keyed by `(filePath, contentHash, modelId)`, so a process restart never re-embeds unchanged files.
+
+**Lowest-level write:** `put` in [`packages/core/src/store/index/embedding-cache.ts`](packages/core/src/store/index/embedding-cache.ts) (line 107):
+
+```typescript
+put(relPath, contentHash, entries) {
+  const record: CacheRecord = { version: 1, modelId, path: relPath, contentHash, entries };
+  try {
+    fs.mkdirSync(modelDir, { recursive: true });
+    fs.writeFileSync(recordPath(relPath), JSON.stringify(record), "utf8");  // ← the byte write
+  } catch {
+    /* fail-soft: an unwritable cache only costs a future re-embed */
+  }
+}
+```
+
+---
+
+### Summary
+
+| Backend | Physical form | Write primitive | `fs.writeFileSync` line |
+|---|---|---|---|
+| **Git Vault** | `.md` files in `<dataDir>/vault/` | `writeText()` | `vault.ts:98` |
+| **Sidecar JSON** | `.json` files in `<dataDir>/` | `writeAll()` (3 variants) | `settings-store.ts:51`, `curation-store.ts:90`, `intake-store.ts:93` |
+| **Embedding Cache** | `.json` files in `<dataDir>/embeddings-cache/` | `put()` | `embedding-cache.ts:113` |
+
+All three ultimately land on `fs.writeFileSync` from `node:fs` — there's no database driver, no network storage client, no keyed-value store. The entire persistence layer is filesystem writes.

@@ -1,0 +1,95 @@
+Now I have the full picture. Here's the complete trace:
+
+---
+
+## Secret Redaction/Rejection Across a Grooming Run
+
+The grooming pipeline runs through `runCuration()` in [`grooming-worker.ts`](packages/core/src/grooming-worker.ts), which orchestrates: gather evidence → pre-pass → prompt → LLM → parse → validate → apply → audit. Secret-looking content is intercepted at **six distinct layers** — three *redact* (scrub before forwarding) and three *reject or redact-as-defense* (catch what survived).
+
+### Layer 1 — Evidence Gathering (Redact, pre-LLM)
+
+**File:** `grooming-evidence.ts`  
+**Functions:** `gatherMemoryEvidence()` → `toItem()` → `redact()` → `redactSecrets()`
+
+When building the `MemoryEvidenceBundle`, every active and proposed memory's `title` and `body` are passed through the local `redact()` helper (line 223), which delegates to `redactSecrets()` from `grooming-redaction.ts`. The running `GatherStats.redactionCount` is accumulated and reported on the final bundle.
+
+Tombstones (archived memories) get the same treatment on the `title` via `toTombstone()` (line 211). The tombstone's `body` is **never emitted** — only its fingerprint is computed.
+
+**Why here?** The spec (memory-curator spec §9) is emphatic: *"catching secrets at output-validation time is too late, since the value would already have been sent to the LLM."* This is the **primary guard** — secrets never leave the server in the prompt.
+
+### Layer 2 — Tombstone Fingerprinting (Redact, pre-LLM)
+
+**File:** `grooming-fingerprint.ts`  
+**Functions:** `curationContentFingerprint()`, `curationNormalizedTitle()`
+
+Tombstone keys are computed through the *redact-then-fingerprint* contract: `curationContentFingerprint()` (line 61) calls `redactSecrets()` on both title and body **before** hashing. The same contract applies to `curationNormalizedTitle()` (line 66).
+
+**Why here?** If tombstone keys were computed from raw content but candidate keys from redacted content (or vice versa), a secret-bearing memory would mismatch and escape the resurrection guard. Both sides must use the same redacted form.
+
+### Layer 3 — Input Hash (Redact, idempotency)
+
+**File:** `grooming-worker.ts`  
+**Function:** `computeInputHash()` (line 244)
+
+The admin's `promptAddendum` is redacted (`redactSecrets(addendum).redacted`) before being hashed into the input idempotency key (line 255).
+
+**Why here?** The addendum can contain sensitive context (e.g. API endpoints, internal notes). Hashing it raw would embed the plaintext in the hash seed — not a leak per se, but it ensures the hash input is clean.
+
+### Layer 4 — Validation (Hard Reject, post-LLM)
+
+**File:** `grooming-validate.ts`  
+**Functions:** `validateOne()` → `memoryHasSecret()` / `patchHasSecret()` → `textHasSecret()` → `redactSecrets()`
+
+After the LLM returns its operations, `validateOperations()` runs the context-dependent §10.5 gates. Gate #4 (lines 134–138) checks every **new** memory an op introduces (`create.memory`, `merge.replacement`, `split.replacements[]`) and every `update` patch, scanning `title`, `body`, `tags[]`, and `applies_to[]` through `redactSecrets()`. If `count > 0`, the op is **hard-rejected** with the fixed reason `"contains secret-looking material"`.
+
+**Why here, after already redacting at gather time?** Three independent reasons:
+
+1. **The LLM can hallucinate or reconstruct.** Even though the prompt is redacted, the model has world knowledge. It could emit a plausible-looking `api_key="sk-..."` or `password: "…" ` in a memory body — e.g., summarizing "the user mentioned they use API keys in the format sk-…" and filling in a realistic-looking value. The validation gate catches this.
+
+2. **`redactSecrets` is deliberately conservative.** As documented in `grooming-redaction.ts` (lines 12–14): *"It deliberately does NOT do generic high-entropy detection — that would nuke legitimate content (git SHAs, UUIDs, content hashes)."* Known-format patterns are caught, but exotic formats slip through. The validation layer is the safety net for anything the LLM *introduces* that matches a known pattern.
+
+3. **The rationale is untrusted model prose.** The model writes a free-text `rationale` field on every operation. This prose could quote back a secret it saw (even a redacted marker could be "explained" in a way that reconstructs context). The validation gate doesn't check the rationale itself (rationales are redacted at audit time, Layer 5), but it does check every content field the op would write to the vault.
+
+### Layer 5 — Provenance Stamping (Redact, defense-in-depth)
+
+**File:** `grooming-apply.ts`  
+**Function:** `provenance()` (line 281)
+
+When an op routes to the *propose* path, its `rationale` is redacted before being embedded in the `curator_note` provenance: `rationale: redactSecrets(rationale).redacted`.
+
+**Why here?** The rationale is the model's untrusted prose, persisted into the vault + git history. Even though the op's content fields passed validation, the rationale itself could contain a model-hallucinated secret reference.
+
+### Layer 6 — Audit Record (Redact, defense-in-depth)
+
+**File:** `grooming-apply.ts`  
+**Function:** `record()` (line 347)
+
+Every operation — applied, proposed, skipped, failed — has its `rationale` redacted before being persisted to the curation audit row: `rationale: redactSecrets(rationale).redacted` (line 360).
+
+Rejected ops (Layer 4) are recorded with **no payload at all** — `record(deps, operation, "skipped", outcome.reason, [], {})` (line 102). The comment is explicit: *"A rejected op may have been rejected FOR its content (e.g. secrets), so its payload is not persisted — only the value-free reason."*
+
+Accepted ops carry their payload (the memory/patch content), but the rationale is still redacted separately.
+
+### Layer 7 — Archive Flag Reason (Redact, defense-in-depth)
+
+**File:** `grooming-apply.ts`  
+**Function:** `proposeOp()` archive case (line 253)
+
+When proposing an archive, the flag reason is constructed as:
+```
+`curator proposes archive: ${redactSecrets(op.rationale).redacted}`
+```
+
+The rationale is redacted before being embedded in the flag that appears in the review queue.
+
+---
+
+### Summary: Why Redact at Gather AND Reject at Validate?
+
+| Layer | When | What | Why |
+|---|---|---|---|
+| **Gather** (`redact()` → `redactSecrets()`) | Before LLM call | Evidence titles/bodies | **Primary guard**: secrets never reach the LLM. The model can't leak what it never sees. |
+| **Validate** (`textHasSecret()` → `redactSecrets()`) | After LLM response | New op content fields | **Safety net**: the LLM can hallucinate, reconstruct, or introduce secrets from world knowledge. Also catches edge cases the conservative redactor missed at gather time. |
+| **Apply/Audit** (`record()`, `provenance()`) | Before persist | Rationale prose | **Defense-in-depth**: model-generated rationale is untrusted free text that goes into git history. Redact before it's written. |
+
+The rejected op's **payload is never persisted** (empty `{}` in the audit row), and the **rationale is redacted everywhere** it's stored — provenance, audit, and archive flags. The only thing that survives a rejection is the value-free reject reason string (`"contains secret-looking material"`), which carries no content from the operation.
