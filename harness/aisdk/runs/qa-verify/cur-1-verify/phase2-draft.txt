@@ -1,0 +1,129 @@
+Now I have a thorough understanding of the codebase. Let me compile the complete answer.
+
+---
+
+## DRAFT ANSWER
+
+### 1. Job/Role of the Curator Across Intake and Grooming
+
+The curator is **one engine with one versioned prompt core** (`CURATOR_PROMPT_VERSION` in `packages/core/src/curator-prompt.ts`, currently `v5.4`) that performs two distinct jobs:
+
+- **Intake** — triggered on each `remember` submission. The curator receives a single inbox submission plus navigate-gathered evidence (candidates + corpus table-of-contents) and emits **one judgment** about how the submission fits into the existing corpus. The wire contract is `IntakeJudgmentSchema` in `packages/core/src/intake/judge.ts`.
+
+- **Grooming** — triggered on-schedule (when new material exceeds `curator.grooming.trigger_threshold`), on manual "run-now", or on maintenance. The curator receives a corpus-slice evidence bundle plus deterministic pre-pass findings and emits a **batch of operations** (`{ operations: [...] }`) to improve the store: merge near-duplicates, archive obsolete memories, split overloaded ones, correct stale ones. The wire contract is `GroomingOperationSchema` in `packages/core/src/grooming-output.ts`.
+
+Both jobs share the same core prompt (`CORE` in `packages/core/src/curator-prompt.ts`), the same six-operation vocabulary, and the same apply-decision function (`decideApplication` in `packages/core/src/curator-apply-policy.ts`).
+
+---
+
+### 2. Every Operation Type the Curator Can Emit
+
+The unified curator operation vocabulary is defined as `CuratorOperationType` in `packages/core/src/curator-apply-policy.ts`:
+
+```typescript
+export type CuratorOperationType = "create" | "update" | "merge" | "split" | "archive" | "noop";
+```
+
+Intake's judge actions map onto this vocabulary via `INTAKE_OPERATION_OF` in `packages/core/src/intake/apply.ts`:
+
+| Intake action | Curator operation |
+|---|---|
+| `create` | `create` |
+| `augment` | `update` |
+| `supersede` | `update` |
+| `archive` | `archive` |
+| `split` | `split` |
+| `noop` | `noop` |
+
+Note: `merge` is a grooming-only operation (cross-doc consolidation); intake does not emit it.
+
+---
+
+### 3. For Each Operation Type
+
+#### (a) Schema That Admits/Defines It
+
+**Grooming** — all six schemas are in `packages/core/src/grooming-output.ts`, assembled into `GroomingOperationSchema` (a `z.discriminatedUnion("type", ...)`):
+
+| Operation | Schema | Key fields |
+|---|---|---|
+| `noop` | `NoopSchema` | `source_memory_ids: string[]`, `rationale`, `confidence` |
+| `archive` | `ArchiveSchema` | `source_memory_ids: string[]` (min 1), `rationale`, `confidence` |
+| `update` | `UpdateSchema` | `source_memory_id: string`, `patch: GroomingMemoryPatch`, `rationale`, `confidence` |
+| `merge` | `MergeSchema` | `source_memory_ids: string[]` (min 2), `replacement: GroomingMemoryInput`, `rationale`, `confidence` |
+| `split` | `SplitSchema` | `source_memory_id: string`, `replacements: GroomingMemoryInput[]` (min 2), `rationale`, `confidence` |
+| `create` | `CreateSchema` | `memory: GroomingMemoryInput`, `rationale`, `confidence` |
+
+**Intake** — the schemas are in `packages/core/src/intake/judge.ts`, assembled into `IntakeJudgmentSchema` (a `z.discriminatedUnion("action", ...)`):
+
+| Action | Schema | Key fields |
+|---|---|---|
+| `noop` | `NoopJudgment` | `rationale`, `confidence` |
+| `archive` | `ArchiveJudgment` | `target_id: string`, `rationale`, `confidence` |
+| `augment` | `AugmentJudgment` | `target_id: string`, `addition: string`, `rationale`, `confidence` |
+| `supersede` | `SupersedeJudgment` | `target_id: string`, `title`, `body`, `rationale`, `confidence` |
+| `split` | `SplitJudgment` | `target_id: string`, `replacements: [...]` (min 2), `rationale`, `confidence` |
+| `create` | `CreateJudgment` | `title`, `body`, `tags`, `rationale`, `confidence` |
+
+#### (b) Context-Dependent Hard Guards in `validateOperations`
+
+The function `validateOperations` in `packages/core/src/grooming-validate.ts` runs five hard guards over every grooming operation. Intake does not use `validateOperations` — it has its own guards in `applyIntakeJudgment` (e.g., target existence checks, no-clobber guard for augment).
+
+**Grooming guards** (in `validateOne` within `packages/core/src/grooming-validate.ts`):
+
+| Guard | Lines | What it checks |
+|---|---|---|
+| **Referential** | 115–117 | Every referenced memory id must exist in the evidence bundle. Applies to all ops except `create`. |
+| **Proposed-source** | 121–125 | A mutating op (`archive`, `update`, `merge`, `split`) may not operate on a memory with `status: "proposed"`. Defined by `MUTATES_SOURCE` set at line 70–75. |
+| **Slice-boundary** | 130–132 | An `update` may not change `visibility` (the only remaining slice-boundary field). Checked via `patchTouchesBoundary()`. |
+| **Secret** | 135–138 | New memories or patches must not contain secret-looking content (detected by `redactSecrets().count > 0`). |
+| **Empty** | 142–144 | The resulting content (after applying the op) must have non-empty title and body. |
+| **Duplicate** | 146–148 | The resulting content must not duplicate an active memory (by `curationContentFingerprint`). Excludes the op's own sources. |
+| **Resurrection** | 150–152 | The resulting content must not match a tombstone (previously archived content). |
+
+On acceptance, the operation is tagged with `targetRequiresApproval` (computed by `touchesProtected` at lines 260–276), which feeds into `decideApplication`.
+
+#### (c) What `decideApplication` Does With It
+
+The function `decideApplication` in `packages/core/src/curator-apply-policy.ts` (lines 39–45) is the **one apply rule** (D13):
+
+```typescript
+export function decideApplication(input: ApplyDecisionInput): ApplyDecision {
+  if (input.operation === "noop") return "skip";
+  if (input.forceProposal === true) return "propose";
+  if (input.targetRequiresApproval) return "propose";
+  if (input.operation === "archive" || input.operation === "split") return "propose";
+  return input.confidence >= input.threshold ? "apply" : "propose";
+}
+```
+
+| Operation | Decision | Rationale |
+|---|---|---|
+| `noop` | **`skip`** | Changes nothing — always skipped (line 40). |
+| `archive` | **`propose`** | Destroys information — always proposed regardless of confidence (line 43). |
+| `split` | **`propose`** | Restructures information — always proposed regardless of confidence (line 43). |
+| `create` | **`apply`** or **`propose`** | Auto-applies if `confidence ≥ threshold` (default 0.8), else proposes (line 44). |
+| `update` | **`apply`** or **`propose`** | Auto-applies if `confidence ≥ threshold`, else proposes (line 44). |
+| `merge` | **`apply`** or **`propose`** | Auto-applies if `confidence ≥ threshold`, else proposes (line 44). |
+
+**Override paths** (lines 41–42):
+- `forceProposal === true` (intake-only, ADR 0004): forces `propose` regardless of operation type.
+- `targetRequiresApproval === true`: forces `propose` for any operation touching a protected memory.
+
+**Execution** differs by phase:
+- **Grooming** (`applyOp`/`proposeOp` in `packages/core/src/grooming-apply.ts`): `create` creates a new memory; `update` patches the source; `merge` creates a replacement and archives sources atomically; `archive` flags each source for review; `split` creates replacements (source stays active on propose, archived on apply).
+- **Intake** (`applyIntakeJudgment` in `packages/core/src/intake/apply.ts`): `create` files a new memory; `augment` appends to the target body (with no-clobber guard); `supersede` replaces title+body; `archive` flags the target for review; `split` creates proposed replacements; `noop` skips.
+
+---
+
+### 4. Why Intake and Grooming Converge
+
+Intake and grooming converge because they share **three unified pillars** (ADR 0007, decision D4/D6/D13):
+
+1. **One prompt core** (`CORE` in `packages/core/src/curator-prompt.ts`): The same system message — role, six-operation vocabulary, curation principles, D13 apply framing, untrusted-data notice — is shared verbatim. Mode-specific sections (`INTAKE_MODE` / `GROOMING_MODE`) are appended on top. This replaced the old hand-synced intake-v4 / grooming-v2 prompt pair (finding #3 in the ADR: "Two hand-synced ~60%-identical prompts").
+
+2. **One operation vocabulary** (`CuratorOperationType` in `packages/core/src/curator-apply-policy.ts`): Both phases use the same six operations (`create | update | merge | split | archive | noop`). Intake's `augment` and `supersede` are both `update` under the unified vocabulary.
+
+3. **One apply rule** (`decideApplication` in `packages/core/src/curator-apply-policy.ts`): The same decision function routes every operation through the same logic — enforced by operation type, not LLM-self-reported risk. The old `risk_level` field, policy levels (`off`/`safe_only`/`high_confidence`), and under-evaluation lifecycle were deleted.
+
+The convergence eliminated curator duplication (finding #3 in ADR 0007): force-propose routing was previously implemented twice with diverging semantics, and the under-evaluation addendum lifecycle was the least-tested machinery. The converged shape is auditable by operation type, with one confidence threshold knob (`curator.apply.confidence_threshold`, default 0.8) shared by both phases.

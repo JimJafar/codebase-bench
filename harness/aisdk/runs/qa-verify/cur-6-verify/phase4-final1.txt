@@ -1,0 +1,124 @@
+## Final Answer: Grooming Run Pipeline Secret Handling
+
+### 1. Complete Pipeline Trace: Evidence Gathering → Audit Record
+The grooming run pipeline is orchestrated by `runCuration` in `packages/core/src/grooming-worker.ts` (line 67). The execution flow spans seven distinct layers:
+
+| Layer | File | Key Function |
+|-------|------|-------------|
+| Evidence Gathering | `packages/core/src/grooming-evidence.ts` | `gatherMemoryEvidence` |
+| Deterministic Pre-pass | `packages/core/src/grooming-prepass.ts` | `deterministicPrepass` |
+| Prompt Construction | `packages/core/src/curator-prompt.ts` | `buildCuratorPrompt` / `buildGroomingUserContent` |
+| LLM Completion | `packages/core/src/grooming-llm-client.ts` | `llmClient.complete()` |
+| Output Parsing | `packages/core/src/grooming-output.ts` | `parseGroomingOutput` |
+| Validation | `packages/core/src/grooming-validate.ts` | `validateOperations` / `validateOne` |
+| Apply + Audit Recording | `packages/core/src/grooming-apply.ts` | `applyOperations` / `record` |
+
+---
+
+### 2. Where Secret-Looking Content Is Intercepted, Redacted, or Rejected
+
+#### Layer 1: Evidence Gathering — **Redaction**
+**File:** `packages/core/src/grooming-evidence.ts`
+- `gatherMemoryEvidence` (line 149) fetches raw memories and transforms them.
+- `toItem` (line 187) converts raw records into `MemoryEvidenceItem`, calling the local `redact` helper on `title` and `body`.
+- `toTombstone` (line 207) redacts tombstone titles.
+- The local `redact` helper (line 223) calls `redactSecrets(value)` and accumulates hits into `stats.redactionCount`.
+- The returned `MemoryEvidenceBundle` carries a `redactionCount` field (line 137).
+
+#### Layer 3: Prompt Construction — **Redaction**
+**File:** `packages/core/src/curator-prompt.ts`
+- `buildGroomingUserContent` (line 197) serializes the already-redacted `MemoryEvidenceBundle` into JSON.
+- `pushAddendum` (line 228) redacts the operator's prompt addendum via the local `redact` helper (line 162) before it reaches the LLM provider.
+
+#### Layer 5: Output Parsing — **Schema Rejection**
+**File:** `packages/core/src/grooming-output.ts`
+- `parseGroomingOutput` (line 119) validates LLM JSON against `GroomingOperationSchema`. Operations with unexpected fields are rejected.
+- `summarizeIssues` (line 161) constructs value-free rejection reasons from Zod error codes/paths, never echoing raw model values.
+
+#### Layer 6: Validation — **Hard Rejection of Secret Operations**
+**File:** `packages/core/src/grooming-validate.ts`
+- `validateOperations` (line 77) builds an evidence gate and calls `validateOne` per operation.
+- `validateOne` (line 111) checks for secrets at line 136:
+  ```typescript
+  if (newMemories.some(memoryHasSecret) || (op.type === "update" && patchHasSecret(op.patch))) {
+    return reject("contains secret-looking material");
+  }
+  ```
+- `memoryHasSecret` (line 221) and `patchHasSecret` (line 225) delegate to `textHasSecret` (line 234), which calls `redactSecrets(field).count > 0`.
+
+#### Layer 7: Apply + Audit Recording — **Redaction of Rationale**
+**File:** `packages/core/src/grooming-apply.ts`
+- `applyOperations` (line 84) iterates validated operations. Rejected ops (line 99) are recorded with `status: "skipped"` and an empty `proposed_payload`.
+- `record` (line 347) redacts the rationale at line 360: `rationale: redactSecrets(rationale).redacted`.
+- `provenance` (line 281) redacts rationale when stamping proposals.
+- Archive flagging (line 254) redacts rationale inline.
+
+#### Input Hash Computation — **Redaction**
+**File:** `packages/core/src/grooming-worker.ts`
+- `computeInputHash` (line 244) redacts the addendum before hashing at line 255: `` `addendum:${redactSecrets(addendum).redacted}` ``.
+
+---
+
+### 3. Specific TypeScript Functions Responsible for Each Action
+
+| Action | Function | File |
+|--------|----------|------|
+| Core redaction engine | `redactSecrets` | `grooming-redaction.ts:142` |
+| Redact evidence fields | `redact` (local) | `grooming-evidence.ts:223` |
+| Redact prompt addendum | `redact` (local) | `curator-prompt.ts:162` |
+| Redact addendum in hash | `redactSecrets` | `grooming-worker.ts:255` |
+| Detect secrets in new memories | `memoryHasSecret` | `grooming-validate.ts:221` |
+| Detect secrets in patches | `patchHasSecret` | `grooming-validate.ts:225` |
+| Core secret detection | `textHasSecret` | `grooming-validate.ts:234` |
+| Reject secret operations | `validateOne` → `reject` | `grooming-validate.ts:136-137` |
+| Redact rationale in audit | `record` | `grooming-apply.ts:360` |
+| Redact rationale in provenance | `provenance` | `grooming-apply.ts:282` |
+| Redact rationale in archive flag | inline `redactSecrets` | `grooming-apply.ts:254` |
+
+The underlying engine `redactSecrets` in `packages/core/src/grooming-redaction.ts:142` applies **14 pattern-based rules** (`secret-assignment`, `private-key`, `jwt`, `url-credential`, `aws-access-key`, `github-token`, `gitlab-token`, `google-api-key`, `slack-token`, `npm-token`, `pypi-token`, `stripe-key`, `api-key`, `bearer-token`).
+
+---
+
+### 4. Technical and Security Rationale for Redaction at Evidence Gathering
+**File:** `packages/core/src/grooming-redaction.ts` (header comment, lines 1–22)
+
+The spec explicitly states: *"catching secrets at output-validation time is too late, since the value would already have been sent to the LLM."*
+
+- **Technical:** Evidence gathering (`gatherMemoryEvidence`) is the first point of contact between stored memory and the pipeline. Redacting here ensures no secret enters the prompt payload.
+- **Security:** The LLM provider is an external third-party service. Redaction enforces **data minimization at the network trust boundary**. It also acts as a primary defense against prompt injection, as the prompt frames evidence as untrusted data (`curator-prompt.ts:214`). The redaction is idempotent via `(?!\[REDACTED)` guards, preventing double-processing.
+
+---
+
+### 5. Technical and Security Rationale for Hard-Rejecting Secret Operations at Validation
+**File:** `packages/core/src/grooming-validate.ts` (header comment, lines 1–15)
+
+The validation layer is designed as *"the HARD GUARDS the apply layer must never relax — they run here, in code, regardless of the model's confidence or the admin addendum."*
+
+- **Technical:** LLMs can hallucinate or reconstruct secret-looking content even when inputs are clean. `validateOne` runs post-completion, checking proposed output before mutation.
+- **Security:** This enforces **output sanitization** and **policy enforcement**. The rejection reason `"contains secret-looking material"` is a fixed string, ensuring audit hygiene by never echoing operation content. It catches secrets injected via prompt manipulation or model hallucination.
+
+---
+
+### 6. Why Both Mechanisms Are Used Together
+This is a **defense-in-depth** strategy addressing distinct threat vectors:
+
+| Aspect | Evidence Redaction (Gather Time) | Validation Rejection (Output Time) |
+|--------|----------------------------------|-------------------------------------|
+| **Purpose** | Data sanitization — prevent secrets from leaving the trust boundary | Policy enforcement — prevent secrets from entering the store |
+| **Target** | Input to the LLM (memory bodies, titles, addendum) | Output from the LLM (proposed operations) |
+| **Trust Boundary** | Network boundary (LLM provider) | Storage boundary (memory store) |
+| **State Isolation** | Model sees only redacted evidence; cannot reference originals | Model output is checked independently of input |
+| **Audit Integrity** | `redactionCount` tracks scrubbed secrets | Rejected ops recorded with `status: "skipped"` |
+
+Gather-time redaction prevents exfiltration to the provider; validation-time rejection prevents persistence of hallucinated/reconstructed secrets. Neither alone covers the full threat model.
+
+---
+
+### 7. How the Audit Record Explicitly Reflects These Decisions
+**File:** `packages/core/src/store/curation-types.ts` (lines 57–70) defines `CurationOperation`.
+
+- **Redaction Reflection:** The `rationale` field is **always redacted** before persistence via `redactSecrets(rationale).redacted` in `record` (`grooming-apply.ts:360`) and `provenance` (`grooming-apply.ts:282`). This is defense-in-depth against hallucinated secrets in model prose.
+- **Rejection Reflection:** 
+  - Schema-rejected ops (`grooming-worker.ts:150-159`) are recorded with `status: "skipped"`, `confidence: 0`, a value-free rationale (e.g., `"schema: unexpected field"`), and `proposed_payload: {}`.
+  - Validation-rejected ops (`grooming-apply.ts:99-104`) are recorded with `status: "skipped"`, the fixed reason `"contains secret-looking material"`, and `proposed_payload: []`. The payload is **excluded** to prevent secret leakage.
+- **Run-Level Metadata:** `MemoryEvidenceBundle.redactionCount` (carried via `chunkEvidence` in `grooming-worker.ts:229`) provides observability into gather-time redactions. The `input_hash` (`grooming-worker.ts:255`) is computed over the **redacted** addendum, ensuring the hash itself leaks no secrets.

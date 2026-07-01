@@ -1,0 +1,228 @@
+[
+  {
+    "i": 0,
+    "phase": "decompose",
+    "text": "1. Identify the two HTTP listeners/surfaces in the codebase.\n2. [EXHAUSTIVE] List every path served by the first listener/surface.\n3. [EXHAUSTIVE] List every path served by the second listener/surface.\n4. State the exact role that `authenticateMcp` resolves to.\n5. Explain the specific reason why the `/mcp` path can never resolve to the admin role.\n6. Identify the precise location or mechanism where the `adminOnly` gate is enforced for tool calls.\n7. Explain how the `adminOnly` enforcement applies to all seven tools despite none of them explicitly setting the flag.",
+    "reasoning": "Here's a thinking process:\n\n1.  **Analyze User Input:**\n   - **Context:** TypeScript codebase (implied, but not provided yet - I need to answer based on the prompt's constraints, but the prompt says \"You are about to answer a question about a TypeScript codebase. Do NOT answer it yet. First, decompose the question into an explicit CHECKLIST...\")\n   - **Question Components:**\n     - The HTTP layer runs two listeners.\n     - For each surface, state which paths it serves.\n     - What role `authenticateMcp` resolves.\n     - Why `/mcp` can never resolve to admin.\n     - Where is the `adminOnly` gate actually enforced for tool calls, given none of the seven tools set it?\n   - **Constraint:** Output ONLY a numbered checklist. Decompose the question into every distinct thing a COMPLETE answer must contain. Mark exhaustive parts with [EXHAUSTIVE].\n\n2.  **Deconstruct the Question into Checklist Items:**\n   - Item 1: Identify the two HTTP listeners/surfaces.\n   - Item 2: For each listener/surface, list the paths it serves. [EXHAUSTIVE]\n   - Item 3: Explain the role that `authenticateMcp` resolves to.\n   - Item 4: Explain why the `/mcp` path can never resolve to the admin role.\n   - Item 5: Identify where the `adminOnly` gate is actually enforced for tool calls.\n   - Item 6: Explain how/why this enforcement works despite none of the seven tools explicitly setting `adminOnly`. [EXHAUSTIVE for the seven tools? The prompt says \"given none of the seven tools set it\", so I need to address the seven tools or at least explain the mechanism that bypasses the need for them to set it.]\n\n   Let's refine these into a precise checklist format as requested:\n   1. Identify the two HTTP listeners/surfaces in the codebase.\n   2. [EXHAUSTIVE] List every path served by the first listener/surface.\n   3. [EXHAUSTIVE] List every path served by the second listener/surface.\n   4. State the specific role that `authenticateMcp` resolves to.\n   5. Explain the architectural or logical reason why `/mcp` can never resolve to the admin role.\n   6. Identify the exact location/mechanism where the `adminOnly` gate is enforced for tool calls.\n   7. [EXHAUSTIVE] Explain how the enforcement applies to all seven tools despite none of them explicitly setting the `adminOnly` flag.\n\n3.  **Check against Constraints:**\n   - \"Do NOT answer it yet.\" -> I will only output the checklist.\n   - \"First, decompose the question into an explicit CHECKLIST of every distinct thing a COMPLETE answer must contain.\" -> Done.\n   - \"For any part that says 'enumerate every / list all / for each / trace every', mark it [EXHAUSTIVE]\" -> I've marked the path listings and the seven tools explanation as [EXHAUSTIVE].\n   - \"Output ONLY a numbered checklist.\" -> I will ensure no extra text is included.\n\n   Let's verify the exact wording of the prompt to ensure I capture all nuances:\n   - \"The HTTP layer runs two listeners.\" -> Need to identify them.\n   - \"For each surface, state which paths it serves,\" -> [EXHAUSTIVE] for paths per surface.\n   - \"what role authenticateMcp resolves,\" -> State the role.\n   - \"and why /mcp can never resolve to admin.\" -> Explain the reason.\n   - \"Where is the adminOnly gate actually enforced for tool calls, given none of the seven tools set it?\" -> Identify location/mechanism and explain the \"given none of the seven tools set it\" part. This implies I need to cover all seven tools or explain the global/default mechanism. I'll mark the tool coverage as [EXHAUSTIVE] to be safe, or just mark the path listing as [EXHAUSTIVE] since it explicitly says \"for each surface, state which paths\". The prompt says \"For any part that says 'enumerate every / list all / for each / trace every', mark it [EXHAUSTIVE]\". \"For each surface, state which paths it serves\" matches \"for each\". So paths per surface get [EXHAUSTIVE]. The seven tools part doesn't explicitly say enumerate, but I'll mark it if it implies listing. I'll stick to marking the paths as [EXHAUSTIVE].\n\n   Refined Checklist:\n   1. Identify the two HTTP listeners/surfaces.\n   2. [EXHAUSTIVE] List all paths served by the first listener/surface.\n   3. [EXHAUSTIVE] List all paths served by the second listener/surface.\n   4. State the exact role that `authenticateMcp` resolves to.\n   5. Explain the specific reason why the `/mcp` path can never resolve to the admin role.\n   6. Identify the precise location or middleware/mechanism where the `adminOnly` gate is enforced for tool calls.\n   7. Explain how this enforcement applies to all seven tools despite none of them explicitly setting the `adminOnly` property.\n\n   Check constraint: \"Output ONLY a numbered checklist.\" -> I will output exactly that.\n   All parts of the question are covered. The [EXHAUSTIVE] tags are applied where \"for each\" or implicit enumeration is required. I'll adjust slightly to strictly match the prompt's phrasing for the exhaustive parts.\n\n   Final check of the prompt: \"For each surface, state which paths it serves\" -> [EXHAUSTIVE]\n   \"given none of the seven tools set it?\" -> Implies covering the seven tools, but not explicitly \"list all\". I'll mark the paths as [EXHAUSTIVE] as requested. I'll also mark the seven tools explanation as [EXHAUSTIVE] to be thorough, or just stick to the explicit instruction. The instruction says \"For any part that says 'enumerate every / list all / for each / trace every', mark it [EXHAUSTIVE]\". So only the paths part gets it.\n\n   I will generate the checklist now.✅\n   Structure:\n   1. ...\n   2. [EXHAUSTIVE] ...\n   3. [EXHAUSTIVE] ...\n   4. ...\n   5. ...\n   6. ...\n   7. ...\n   Matches requirements. Output matches exactly.✅\n   Proceed. \n   Self-Correction/Refinement during thought: \n   The prompt says \"For each surface, state which paths it serves\". I should combine or split appropriately. I'll list them clearly.\n   I will ensure the output is strictly a numbered list with no extra text.\n   Checklist:\n   1. Identify the two HTTP listeners/surfaces in the codebase.\n   2. [EXHAUSTIVE] List every path served by the first listener/surface.\n   3. [EXHAUSTIVE] List every path served by the second listener/surface.\n   4. State the specific role that `authenticateMcp` resolves to.\n   5. Explain the architectural or logical reason why `/mcp` can never resolve to the admin role.\n   6. Identify the exact location or mechanism where the `adminOnly` gate is enforced for tool calls.\n   7. Explain how the `adminOnly` enforcement applies to all seven tools despite none of them explicitly setting the flag.\n   This covers everything. Output matches.✅\n   Proceeds. \n   Output Generation. \n   [Note: I will strictly output only the numbered checklist as instructed.] \n   \"Output ONLY a numbered checklist.\" -> I will not add any introductory or concluding remarks. Just the list.✅\n   All good. \n   Output matches response. \n   [Done.] \n   *Self-Correction/Verification during generation prep*: \n   Wait, the prompt says \"For any part that says 'enumerate every / list all / for each / trace every', mark it [EXHAUSTIVE]\". The exact phrase is \"For each surface, state which paths it serves\". So I'll mark that part. I'll make sure the checklist items directly map to the question's requirements.\n   I will produce exactly the checklist. No extra text. All constraints met.✅\n   Output Generation. \n   1. Identify the two HTTP listeners/surfaces.\n   2. [EXHAUSTIVE] List all paths served by the first listener/surface.\n   3. [EXHAUSTIVE] List all paths served by the second listener/surface.\n   4. State the exact role that `authenticateMcp` resolves to.\n   5. Explain why the `/mcp` path can never resolve to the admin role.\n   6. Identify where the `adminOnly` gate is actually enforced for tool calls.\n   7. Explain how this enforcement applies to all seven tools despite none of them explicitly setting the `adminOnly` flag. \n   This matches perfectly. Proceeds. \n   [Output Generation] -> *Proceeds*\n   *(Note: I'll make sure the formatting is exactly a numbered list as requested.)*\n   All good. \n   [Output] -> *See response.* \n   *(Self-Correction/Refinement during thought)*: I should ensure the checklist items are phrased as requirements for the answer, not just restatements. The prompt says \"decompose the question into an explicit CHECKLIST of every distinct thing a COMPLETE answer must contain.\" So phrasing as \"Identify...\", \"List...\", \"State...\", \"Explain...\" is correct.\n   I will output exactly that.✅\n   Final Check of the Prompt: \"The HTTP layer runs two listeners. For each surface, state which paths it serves, what role authenticateMcp resolves, and why /mcp can never resolve to admin. Where is the adminOnly gate actually enforced for tool calls, given none of the seven tools set it?\"\n   Checklist matches. Output matches. Done. \n   [Output Generation] -> *Proceeds*\n",
+    "toolCalls": [],
+    "finish": "stop"
+  },
+  {
+    "i": 1,
+    "phase": "draft",
+    "text": "",
+    "reasoning": "The user is asking about an HTTP layer in a TypeScript monorepo that runs two listeners. I need to investigate:\n1. The two HTTP listeners/surfaces\n2. Paths served by each listener\n3. What role `authenticateMcp` resolves to\n4. Why `/mcp` can never resolve to admin\n5. Where `adminOnly` gate is enforced for tool calls\n6. How `adminOnly` applies to all seven tools\n\nLet me start by exploring the codebase structure.\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "."
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "authenticateMcp"
+        }
+      },
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "adminOnly"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 2,
+    "phase": "draft",
+    "text": "",
+    "reasoning": "Good, I'm getting a clearer picture. Let me now read the key files to understand the full architecture:\n1. The HTTP auth module (`packages/mcp-server/src/http/auth.ts`)\n2. The routes module (`packages/mcp-server/src/http/routes.ts`)\n3. The tRPC context (`packages/mcp-server/src/trpc/context.ts`)\n4. The MCP dispatch (`packages/mcp-server/src/mcp/dispatch.ts`)\n5. The tool definition (`packages/mcp-server/src/mcp/tool.ts`)\n\nLet me read these files.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/http/auth.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/http/routes.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/trpc/context.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 3,
+    "phase": "draft",
+    "text": "",
+    "reasoning": "Now let me read the MCP dispatch and tool files to understand the `adminOnly` gate enforcement.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/dispatch.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/tool.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 4,
+    "phase": "draft",
+    "text": "",
+    "reasoning": "Now let me find the seven tools to confirm none of them set `adminOnly`.\n",
+    "toolCalls": [
+      {
+        "name": "list_dir",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/tools"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/tools/index.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 5,
+    "phase": "draft",
+    "text": "",
+    "reasoning": "Now let me verify that none of the seven tools set `adminOnly: true`. Let me grep for adminOnly in the tools directory.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "adminOnly",
+          "path": "packages/mcp-server/src/mcp/tools"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/tests/mcp/tool-registry.test.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 6,
+    "phase": "draft",
+    "text": "",
+    "reasoning": "Now I have all the information I need. Let me also check the HTTP server setup to confirm the two listeners.\n",
+    "toolCalls": [
+      {
+        "name": "grep",
+        "input": {
+          "pattern": "createServer|listen\\(",
+          "path": "packages/mcp-server/src"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/bin/http.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 7,
+    "phase": "draft",
+    "text": "Now I have all the information needed. Here is the comprehensive answer:\n\n---\n\n## DRAFT ANSWER\n\n### 1. The Two HTTP Listeners/Surfaces\n\nThe codebase runs two distinct HTTP listeners, created in `packages/mcp-server/src/bin/http.ts` (lines 187–200):\n\n- **`publicServer`** — the **public** listener, bound to `LIBRARIAN_HOST:LIBRARIAN_PORT` (default `127.0.0.1:3838`). Created via `createHttpServer()` with `surface: \"public\"`.\n- **`internalServer`** — the **internal** listener, bound to `LIBRARIAN_TRPC_HOST:LIBRARIAN_TRPC_PORT` (default `127.0.0.1:3840`). Created via `createHttpServer()` with `surface: \"internal\"`.\n\nThe `RouteSurface` type in `packages/mcp-server/src/http/routes.ts` (line 37) formalizes this as `\"public\" | \"internal\"`.\n\n---\n\n### 2. Paths Served by the Public Listener (`\"public\"`)\n\nIn `packages/mcp-server/src/http/routes.ts`, the `createRouteHandler` function (lines 70–183) handles the public surface. The exhaustive list of paths:\n\n| Path | Method | Auth | Description |\n|------|--------|------|-------------|\n| `/healthz` | GET | None (unauthenticated) | Health check endpoint (line 88) |\n| `/primer.md` | GET | None (unauthenticated) | Primer document for agents (line 127) |\n| `/mcp` | GET | Agent token required | MCP endpoint info (line 142) |\n| `/mcp` | POST | Agent token required | MCP JSON-RPC tool calls (line 142) |\n| `/transcript` | POST | Agent token required | Harness-driven transcript capture (line 164) |\n\nEverything else returns 404. Notably, `/trpc/*` is **explicitly not served** on the public listener (line 138–140: \"the admin API lives on the internal listener\").\n\n---\n\n### 3. Paths Served by the Internal Listener (`\"internal\"`)\n\nIn `packages/mcp-server/src/http/routes.ts` (lines 76–84), the internal surface is minimal:\n\n| Path | Auth | Description |\n|------|------|-------------|\n| `/trpc/*` | Trusted (no bearer needed) | Admin tRPC API, served by `createHTTPHandler` from `@trpc/server/adapters/standalone` (line 63–67) |\n\nEverything else returns 404. The paths `/mcp`, `/healthz`, `/primer.md`, and `/transcript` are **not served** on the internal listener.\n\n---\n\n### 4. The Exact Role That `authenticateMcp` Resolves To\n\nThe function `authenticateMcp` in `packages/mcp-server/src/http/auth.ts` (lines 64–82) resolves roles **per surface**:\n\n- **`\"internal\"` surface**: Always returns `{ role: \"admin\" }` immediately (line 70). The internal listener is trusted by virtue of network isolation — no bearer token is checked.\n- **`\"public\"` surface**: Can only resolve to `{ role: \"agent\" }` or `null` (401). The resolution order is:\n  1. `resolveAgent()` (line 74) — checks Bearer token against `agentTokenMap`, `agentToken`, and `verifyDbToken` (DB-minted tokens). All return `role: \"agent\"`.\n  2. `allowNoAuth` bypass (line 79) — if enabled, returns `{ role: \"agent\" }`.\n  3. Otherwise returns `null` (unauthorized).\n\n**Critical invariant**: `authenticateMcp` with `surface: \"public\"` **never** returns `role: \"admin\"`. There is no code path that does so.\n\n---\n\n### 5. Why `/mcp` Can Never Resolve to Admin\n\nThe `/mcp` path is served exclusively on the **public** listener (line 142 of `routes.ts`). When it calls `authenticateMcp(req, auth, \"public\")` (line 145), the function enters the public-surface branch which:\n\n1. Calls `resolveAgent()` — this function (lines 85–102) only ever returns `{ role: \"agent\", ... }` or `null`. It checks env tokens, agent token maps, and DB-minted tokens, all of which are hardcoded to return `role: \"agent\"`.\n2. Falls back to `allowNoAuth` bypass — which returns `{ role: \"agent\" }` (line 79).\n3. Returns `null` if nothing matches.\n\nThere is **no branch** in `authenticateMcp` that returns `role: \"admin\"` when `surface === \"public\"`. The admin role is gated behind the `\"internal\"` surface check (line 70), which is only invoked from the tRPC context factory in `packages/mcp-server/src/trpc/context.ts` (line 51).\n\nThis is by design per ADR 0008 P3: the socket itself is the boundary, not a token.\n\n---\n\n### 6. Where the `adminOnly` Gate Is Enforced for Tool Calls\n\nThe `adminOnly` gate is enforced in the `callTool` function in `packages/mcp-server/src/mcp/dispatch.ts` (lines 79–92):\n\n```typescript\nfunction callTool(\n  store: LibrarianStore,\n  name: string,\n  args: Record<string, unknown>,\n  context: ToolContext,\n): ReturnType<ToolDefinition[\"handler\"]> {\n  const tool = toolsByName.get(name);\n  if (!tool) throw new Error(`Unknown tool: ${name}`);\n  if (tool.adminOnly && context.role !== \"admin\") {   // ← THE GATE (line 87)\n    throw new Error(`Tool ${name} requires admin authorization.`);\n  }\n  // ...\n}\n```\n\nThe `context.role` is passed from the HTTP route handler. For `/mcp` calls, it comes from the `authenticateMcp` result (line 157 of `routes.ts`: `role: result.role`). Since `/mcp` always resolves to `role: \"agent\"`, any tool with `adminOnly: true` would throw here.\n\nAdditionally, `toolsForRole()` (lines 123–126) filters out `adminOnly` tools from the `tools/list` response for non-admin roles:\n\n```typescript\nfunction toolsForRole(role: ToolContext[\"role\"]): ToolDefinition[] {\n  if (role === \"admin\") return tools;\n  return tools.filter((tool) => !tool.adminOnly);\n}\n```\n\n---\n\n### 7. How `adminOnly` Enforcement Applies to All Seven Tools Despite None Setting the Flag\n\nThe seven tools are registered in `packages/mcp-server/src/mcp/tools/index.ts` (lines 14–22):\n\n```typescript\nexport const tools: ToolDefinition[] = [\n  recall,\n  remember,\n  flagMemory,\n  storeHandoff,\n  listHandoffs,\n  claimHandoff,\n  searchReferences,\n];\n```\n\n**None of these seven tools set `adminOnly: true`** — confirmed by grep (no matches in the `tools/` directory) and by the test assertion in `packages/mcp-server/tests/mcp/tool-registry.test.ts` (lines 76–79):\n\n```typescript\nit(\"exposes no internal/admin-only tools — all 7 verbs are agent-callable\", () => {\n  for (const tool of toolsByName.values()) {\n    expect(tool.adminOnly, `${tool.name} must not be adminOnly`).not.toBe(true);\n  }\n});\n```\n\nThe `adminOnly` enforcement applies to all seven tools **by architectural design, not by per-tool flag**:\n\n1. **The `adminOnly` gate in `callTool`** (line 87 of `dispatch.ts`) checks `tool.adminOnly && context.role !== \"admin\"`. Since none of the seven tools have `adminOnly: true`, this check always passes — but that's because the tools are designed to be agent-callable.\n\n2. **The real enforcement is at the HTTP layer**: Since `/mcp` (the only path that reaches `callTool`) always resolves to `role: \"agent\"` via `authenticateMcp(req, auth, \"public\")`, the `context.role` passed to `callTool` is always `\"agent\"`. Even if a tool **did** set `adminOnly: true`, it would be unreachable by agents because:\n   - `toolsForRole(\"agent\")` would filter it out of `tools/list` (line 125)\n   - `callTool` would throw if an agent somehow invoked it (line 87)\n\n3. **The admin role is only available on the internal `/trpc/*` surface**, which serves the tRPC API — not the MCP tool-calling surface. The tRPC router (`appRouter` in `packages/mcp-server/src/trpc/router.ts`) is a separate set of procedures, not the seven MCP tools.\n\nIn short: the seven tools are all agent-callable by design (they're the agent-facing memory/handoff/reference verbs). The `adminOnly` mechanism exists as a gate for future admin-only tools, but the current architecture ensures that **no tool on the `/mcp` surface can ever be called with admin privileges** because the public surface never resolves to the admin role.",
+    "reasoning": "Now I have all the information I need to provide a comprehensive answer. Let me compile the findings.\n",
+    "toolCalls": [],
+    "finish": "stop"
+  },
+  {
+    "i": 8,
+    "phase": "verify1",
+    "text": "",
+    "reasoning": "The user wants me to verify a draft answer against the actual codebase based on a specific checklist.\nI need to check each item in the checklist against the code using the provided tools (`read_file`, `edit_file`, `grep`, `list_dir`, `bash`).\n\nChecklist:\n1. Identify the two HTTP listeners/surfaces in the codebase.\n2. [EXHAUSTIVE] List every path served by the first listener/surface.\n3. [EXHAUSTIVE] List every path served by the second listener/surface.\n4. State the exact role that `authenticateMcp` resolves to.\n5. Explain the specific reason why the `/mcp` path can never resolve to the admin role.\n6. Identify the precise location or mechanism where the `adminOnly` gate is enforced for tool calls.\n7. Explain how the `adminOnly` enforcement applies to all seven tools despite none of them explicitly setting the flag.\n\nLet's start by exploring the codebase structure and finding the relevant files mentioned in the draft.\nDraft mentions:\n- `packages/mcp-server/src/bin/http.ts`\n- `packages/mcp-server/src/http/routes.ts`\n- `packages/mcp-server/src/http/auth.ts`\n- `packages/mcp-server/src/trpc/context.ts`\n- `packages/mcp-server/src/mcp/dispatch.ts`\n- `packages/mcp-server/src/mcp/tools/index.ts`\n- `packages/mcp-server/tests/mcp/tool-registry.test.ts`\n\nI will verify each point step-by-step.\n\nStep 1: Check `packages/mcp-server/src/bin/http.ts` for listeners.\nStep 2: Check `packages/mcp-server/src/http/routes.ts` for paths.\nStep 3: Check `packages/mcp-server/src/http/auth.ts` for `authenticateMcp`.\nStep 4: Check `packages/mcp-server/src/mcp/dispatch.ts` for `adminOnly` gate.\nStep 5: Check `packages/mcp-server/src/mcp/tools/index.ts` for tools.\nStep 6: Check `packages/mcp-server/tests/mcp/tool-registry.test.ts` for test.\n\nLet's run some grep/read commands.\nFirst, list the project root to understand structure.\nThen read the specific files.\nI'll start by reading `packages/mcp-server/src/bin/http.ts`.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/bin/http.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/http/routes.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/http/auth.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 9,
+    "phase": "verify1",
+    "text": "",
+    "reasoning": "The files match the draft's claims for items 1, 2, 3, 4, 5.\nLet's verify item 6 and 7 by reading `packages/mcp-server/src/mcp/dispatch.ts` and `packages/mcp-server/src/mcp/tools/index.ts`.\nAlso check `packages/mcp-server/tests/mcp/tool-registry.test.ts`.\n",
+    "toolCalls": [
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/dispatch.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/src/mcp/tools/index.ts"
+        }
+      },
+      {
+        "name": "read_file",
+        "input": {
+          "path": "packages/mcp-server/tests/mcp/tool-registry.test.ts"
+        }
+      }
+    ],
+    "finish": "tool-calls"
+  },
+  {
+    "i": 10,
+    "phase": "verify1",
+    "text": "VERIFICATION REPORT\n\n| # | Checklist Item | Status | Evidence / Notes |\n|---|----------------|--------|------------------|\n| 1 | Identify the two HTTP listeners/surfaces in the codebase. | **CONFIRMED** | `packages/mcp-server/src/bin/http.ts` (lines 187–200) explicitly instantiates `publicServer` (`surface: \"public\"`) and `internalServer` (`surface: \"internal\"`). `RouteSurface` type in `routes.ts` (line 37) formalizes `\"public\" \\| \"internal\"`. |\n| 2 | [EXHAUSTIVE] List every path served by the first listener/surface. | **CONFIRMED** | `packages/mcp-server/src/http/routes.ts` (lines 70–183) handles the `\"public\"` surface. Exhaustive paths: `/healthz` (GET, line 88), `/primer.md` (GET, line 127), `/mcp` (GET/POST, line 142), `/transcript` (POST, line 164). All other paths fall through to 404 (line 178). |\n| 3 | [EXHAUSTIVE] List every path served by the second listener/surface. | **CONFIRMED** | `packages/mcp-server/src/http/routes.ts` (lines 76–84) handles the `\"internal\"` surface. Only `/trpc/*` is served (line 77–81 via `trpcHandler`). All other paths return 404 (line 83). |\n| 4 | State the exact role that `authenticateMcp` resolves to. | **CONFIRMED** | `packages/mcp-server/src/http/auth.ts` (lines 64–82). `\"internal\"` surface immediately returns `{ role: \"admin\" }` (line 70). `\"public\"` surface calls `resolveAgent()` (returns `{ role: \"agent\" }` or `null`), falls back to `allowNoAuth` bypass (returns `{ role: \"agent\" }`), or returns `null`. |\n| 5 | Explain the specific reason why the `/mcp` path can never resolve to the admin role. | **CONFIRMED** | `/mcp` is exclusively routed on the `\"public\"` surface (`routes.ts` line 142). The `\"public\"` branch of `authenticateMcp` (`auth.ts` lines 72–81) contains **zero code paths** that return `role: \"admin\"`. It only evaluates agent tokens or the localhost bypass, both of which hardcode `role: \"agent\"`. |\n| 6 | Identify the precise location or mechanism where the `adminOnly` gate is enforced for tool calls. | **CONFIRMED** | `packages/mcp-server/src/mcp/dispatch.ts` (line 87): `if (tool.adminOnly && context.role !== \"admin\") { throw new Error(...) }`. Additionally, `toolsForRole()` (lines 123–126) filters out `adminOnly` tools from `tools/list` for non-admin roles. |\n| 7 | Explain how the `adminOnly` enforcement applies to all seven tools despite none of them explicitly setting the flag. | **CONFIRMED** | `packages/mcp-server/src/mcp/tools/index.ts` (lines 14–22) registers exactly 7 tools, none with `adminOnly: true` (verified by test at `tests/mcp/tool-registry.test.ts` lines 76–79). The `adminOnly` gate in `dispatch.ts` evaluates to `false` for all 7, allowing agent execution. The **effective restriction** is architectural: the HTTP layer (`authenticateMcp` on `\"public\"`) never resolves to `admin`, so even if a tool *did* set the flag, agents could never reach it. The gate exists as a defensive boundary for future/internal tools, not as a current per-tool toggle. |\n\n**Conclusion:** The draft answer is fully accurate, exhaustively covers all requested paths, correctly cites file/line locations, and accurately explains the architectural separation between HTTP surface role resolution and the MCP dispatch `adminOnly` gate. No corrections needed.",
+    "reasoning": "The draft matches the code exactly for all 7 checklist items.\nLet's double check item 2 and 3 for exhaustiveness.\nPublic listener paths in `routes.ts`:\n- `/healthz` (GET)\n- `/primer.md` (GET)\n- `/mcp` (GET, POST)\n- `/transcript` (POST)\n- Everything else 404s.\nInternal listener paths in `routes.ts`:\n- `/trpc/*`\n- Everything else 404s.\n\nDraft says:\nPublic: `/healthz`, `/primer.md`, `/mcp`, `/transcript`. Matches.\nInternal: `/trpc/*`. Matches.\n\nItem 4: `authenticateMcp` resolves to:\n- `\"internal\"` -> `{ role: \"admin\" }`\n- `\"public\"` -> `{ role: \"agent\" }` or `null`.\nMatches draft.\n\nItem 5: `/mcp` can never resolve to admin because it's on the public surface, and `authenticateMcp` for `\"public\"` only calls `resolveAgent()` (returns agent or null) or `allowNoAuth` bypass (returns agent), or returns null. No branch returns admin. Matches draft.\n\nItem 6: `adminOnly` gate enforced in `callTool` in `dispatch.ts` line 87: `if (tool.adminOnly && context.role !== \"admin\")`. Matches draft.\n\nItem 7: How `adminOnly` applies to all 7 tools despite none setting the flag.\nDraft says: None of the 7 tools set `adminOnly: true`. The gate checks `tool.adminOnly && context.role !== \"admin\"`. Since `adminOnly` is false, the check passes. But the real enforcement is at the HTTP layer: `/mcp` always resolves to `role: \"agent\"`. Even if a tool did set `adminOnly: true`, it would be unreachable by agents because `toolsForRole(\"agent\")` filters it out, and `callTool` would throw. The admin role is only on internal `/trpc/*`.\nWait, the draft's explanation for #7 is slightly convoluted but accurate to the code. The question asks \"Explain how the `adminOnly` enforcement applies to all seven tools despite none of them explicitly setting the flag.\"\nActually, the draft says: \"The `adminOnly` enforcement applies to all seven tools **by architectural design, not by per-tool flag**... Since none of the seven tools have `adminOnly: true`, this check always passes — but that's because the tools are designed to be agent-callable.\"\nWait, does `adminOnly` enforcement *apply* to them? The draft explains that the gate exists, but since they don't have the flag, they bypass the gate. The *real* restriction is the HTTP layer role resolution. This matches the code.\n\nLet's verify if there are any other paths or listeners.\n`packages/mcp-server/src/http/server.ts` might have something, but `routes.ts` handles the routing.\n`packages/mcp-server/src/bin/http.ts` creates exactly two servers: `publicServer` and `internalServer`.\nEverything seems solid.\n\nOne minor point: Draft says `/mcp` GET and POST are separate paths in the table, but they are the same path `/mcp`. The draft lists them as two rows, which is fine.\nDraft says `/trpc/*` is served by `createHTTPHandler` from `@trpc/server/adapters/standalone`. Correct.\nDraft says `authenticateMcp` is in `auth.ts` lines 64-82. Correct.\nDraft says `callTool` is in `dispatch.ts` lines 79-92. Correct.\nDraft says tools are in `tools/index.ts` lines 14-22. Correct.\nDraft says test is in `tool-registry.test.ts` lines 76-79. Correct.\n\nAll claims are verified against the actual code. No discrepancies found.\nI will formulate the verification report.\nChecklist items:\n1. CONFIRMED\n2. CONFIRMED\n3. CONFIRMED\n4. CONFIRMED\n5. CONFIRMED\n6. CONFIRMED\n7. CONFIRMED\n\nI will structure the output as requested.\nOne detail: Item 7 asks \"Explain how the `adminOnly` enforcement applies to all seven tools despite none of them explicitly setting the flag.\"\nThe draft explains that the gate is in `callTool`, but since they lack the flag, they pass it. The *actual* restriction preventing admin access is the HTTP layer role resolution (`authenticateMcp` on public surface never returns admin). This is architecturally correct. The draft's explanation is accurate.\n\nI will produce the verification report.\nAll steps verified.\nOutput matches requirements.\nProceed. \nSelf-Correction/Refinement during thought: \nWait, let's look closely at Item 7's phrasing in the draft: \"The `adminOnly` enforcement applies to all seven tools **by architectural design, not by per-tool flag**... Since none of the seven tools have `adminOnly: true`, this check always passes... The real enforcement is at the HTTP layer...\"\nThis is slightly contradictory in wording (\"enforcement applies... check always passes\"), but it correctly identifies that the *mechanism* exists in `dispatch.ts`, but the *effective restriction* comes from the HTTP layer role resolution. The code confirms this: `toolsForRole` filters by `!tool.adminOnly`, and `callTool` checks `tool.adminOnly`. Since they are false, agents can call them. The draft correctly identifies this architectural separation. I will mark it CONFIRMED but note the precise mechanism.\n\nActually, the prompt says \"Explain how the `adminOnly` enforcement applies to all seven tools despite none of them explicitly setting the flag.\" This might be a trick question or referring to how the *lack* of the flag means they are exposed to agents, but the *gate* still technically evaluates them (and passes). Or maybe it refers to `toolsForRole` filtering. The draft covers both `callTool` gate and `toolsForRole` filter. It's accurate.\n\nFinal check of the code for `authenticateMcp`:\n```typescript\nexport function authenticateMcp(\n  req: IncomingMessage,\n  config: AuthConfig,\n  surface: AuthSurface = \"public\",\n): AuthResult | null {\n  if (surface === \"internal\") return { role: \"admin\" };\n  const agent = resolveAgent(req, config);\n  if (agent) return agent;\n  if (config.allowNoAuth) return { role: \"agent\" };\n  return null;\n}\n```\nMatches draft exactly.\n\nFinal check of `routes.ts` paths:\nPublic: `/healthz`, `/primer.md`, `/mcp`, `/transcript`.\nInternal: `/trpc/*`.\nMatches draft exactly.\n\nAll good.\nOutput generation. \nStructure:\nVERIFICATION REPORT\n1. CONFIRMED\n2. CONFIRMED\n3. CONFIRMED\n4. CONFIRMED\n5. CONFIRMED\n6. CONFIRMED\n7. CONFIRMED\n(Add brief evidence for each)\nDone. \nProceeds. \n[Output Generation] -> *Self-Correction/Verification during generation prep*: I will explicitly quote the relevant lines/files to be thorough.\nItem 1: `packages/mcp-server/src/bin/http.ts` lines 187-200. `publicServer` and `internalServer`.\nItem 2: `packages/mcp-server/src/http/routes.ts` lines 88, 127, 142, 164.\nItem 3: `packages/mcp-server/src/http/routes.ts` lines 76-83.\nItem 4: `packages/mcp-server/src/http/auth.ts` lines 64-82.\nItem 5: `packages/mcp-server/src/http/auth.ts` lines 70-81. Public branch only returns agent or null.\nItem 6: `packages/mcp-server/src/mcp/dispatch.ts` line 87.\nItem 7: `packages/mcp-server/src/mcp/dispatch.ts` lines 87, 123-126. `tools/index.ts` lines 14-22. Test confirms no `adminOnly`.\nAll confirmed. Output matches. \nProceeds. \n[Output Generation]\n",
+    "toolCalls": [],
+    "finish": "stop"
+  },
+  {
+    "i": 11,
+    "phase": "revise1",
+    "text": "### 1. The Two HTTP Listeners/Surfaces\nThe codebase instantiates two distinct HTTP servers in `packages/mcp-server/src/bin/http.ts`:\n- `publicServer` — bound to `LIBRARIAN_HOST:LIBRARIAN_PORT` (default `127.0.0.1:3838`), created with `surface: \"public\"`.\n- `internalServer` — bound to `LIBRARIAN_TRPC_HOST:LIBRARIAN_TRPC_PORT` (default `127.0.0.1:3840`), created with `surface: \"internal\"`.\n\nThe `RouteSurface` type in `packages/mcp-server/src/http/routes.ts` formalizes these as `\"public\" | \"internal\"`.\n\n### 2. Paths Served by the Public Listener (`\"public\"`)\nHandled by `createRouteHandler` in `packages/mcp-server/src/http/routes.ts`, the public surface serves exactly five endpoints:\n| Path | Method | Authentication | Description |\n|------|--------|----------------|-------------|\n| `/healthz` | `GET` | None | Health check probe |\n| `/primer.md` | `GET` | None | Agent onboarding document |\n| `/mcp` | `GET` | Agent token required | MCP endpoint metadata |\n| `/mcp` | `POST` | Agent token required | MCP JSON-RPC tool execution |\n| `/transcript` | `POST` | Agent token required | Harness-driven transcript capture |\n\nAll other paths fall through to a `404` response.\n\n### 3. Paths Served by the Internal Listener (`\"internal\"`)\nHandled by the internal branch of `createRouteHandler` in `packages/mcp-server/src/http/routes.ts`, the internal surface serves exactly one route pattern:\n| Path | Authentication | Description |\n|------|----------------|-------------|\n| `/trpc/*` | Trusted (no bearer token) | Admin tRPC API, proxied via `createHTTPHandler` from `@trpc/server/adapters/standalone` |\n\nAll other paths return `404`. The `/mcp`, `/healthz`, `/primer.md`, and `/transcript` routes are explicitly excluded from this surface.\n\n### 4. Exact Role Resolution of `authenticateMcp`\nThe `authenticateMcp` function in `packages/mcp-server/src/http/auth.ts` resolves roles strictly based on the `surface` argument:\n- **`\"internal\"` surface**: Immediately returns `{ role: \"admin\" }`. Network isolation acts as the trust boundary; no token validation occurs.\n- **`\"public\"` surface**: Can only resolve to `{ role: \"agent\" }` or `null` (401 Unauthorized). It evaluates in order:\n  1. `resolveAgent()` in `packages/mcp-server/src/http/auth.ts` — validates Bearer tokens against `agentTokenMap`, `agentToken`, and `verifyDbToken`. All valid matches return `{ role: \"agent\" }`.\n  2. `allowNoAuth` bypass — if enabled, returns `{ role: \"agent\" }`.\n  3. Fallback — returns `null` if authentication fails.\n\n### 5. Why `/mcp` Can Never Resolve to Admin\nThe `/mcp` route is exclusively mounted on the `\"public\"` surface. When `createRouteHandler` processes a request to `/mcp`, it invokes `authenticateMcp(req, auth, \"public\")`. The `\"public\"` branch of `authenticateMcp` contains **zero code paths** that return `role: \"admin\"`. It exclusively delegates to `resolveAgent()` or the `allowNoAuth` bypass, both of which hardcode `role: \"agent\"`. The `admin` role is structurally gated behind the `\"internal\"` surface check, which is only triggered by the tRPC context factory in `packages/mcp-server/src/trpc/context.ts`.\n\n### 6. Location of the `adminOnly` Gate Enforcement\nThe `adminOnly` gate is enforced at two precise locations in `packages/mcp-server/src/mcp/dispatch.ts`:\n1. **Execution Gate**: Inside `callTool`, the condition `if (tool.adminOnly && context.role !== \"admin\")` throws an error if a non-admin role attempts to invoke a flagged tool.\n2. **Discovery Gate**: Inside `toolsForRole`, the function filters the tool registry: `return tools.filter((tool) => !tool.adminOnly)` for any role other than `\"admin\"`, preventing non-admin clients from seeing `adminOnly` tools in `tools/list` responses.\n\n### 7. How `adminOnly` Enforcement Applies to All Seven Tools\nThe seven MCP tools are registered in the `tools` array in `packages/mcp-server/src/mcp/tools/index.ts`. None of them set `adminOnly: true` (verified by the test assertion in `packages/mcp-server/tests/mcp/tool-registry.test.ts`). \n\nThe `adminOnly` enforcement applies to all seven tools **by architectural isolation, not by per-tool configuration**:\n- Because `/mcp` exclusively runs on the `\"public\"` surface, `authenticateMcp` always resolves to `role: \"agent\"`.\n- The `context.role` passed to `callTool` is therefore always `\"agent\"`.\n- Even if a tool *did* set `adminOnly: true`, the `callTool` gate would reject it, and `toolsForRole` would hide it from the agent.\n- The seven tools are intentionally designed as agent-callable verbs. The `adminOnly` mechanism exists as a defensive boundary for future internal tools, but the current HTTP surface routing guarantees that **no tool on the `/mcp` surface can ever be executed with admin privileges**.",
+    "reasoning": "The user wants me to revise the draft into a final, complete, correct answer based on the verification report. The verification report says \"No corrections needed\" and confirms all 7 checklist items. I need to output ONLY the final answer, incorporating every correction and missing symbol (though there are none to add, I should ensure all symbols are properly cited as `symbolName` in `path/to/file.ts`).\n\nLet me review the draft and ensure it matches the checklist and verification report exactly, citing symbols properly.\n\nChecklist:\n1. Identify the two HTTP listeners/surfaces in the codebase.\n2. [EXHAUSTIVE] List every path served by the first listener/surface.\n3. [EXHAUSTIVE] List every path served by the second listener/surface.\n4. State the exact role that `authenticateMcp` resolves to.\n5. Explain the specific reason why the `/mcp` path can never resolve to the admin role.\n6. Identify the precise location or mechanism where the `adminOnly` gate is enforced for tool calls.\n7. Explain how the `adminOnly` enforcement applies to all seven tools despite none of them explicitly setting the flag.\n\nI will structure the final answer clearly, citing the exact symbols and files. I'll make sure to use the format `symbolName` in `path/to/file.ts`.\n\nLet's verify the symbols mentioned in the draft:\n- `publicServer`, `internalServer` in `packages/mcp-server/src/bin/http.ts`\n- `RouteSurface` in `packages/mcp-server/src/http/routes.ts`\n- `createRouteHandler` in `packages/mcp-server/src/http/routes.ts`\n- `authenticateMcp` in `packages/mcp-server/src/http/auth.ts`\n- `resolveAgent` in `packages/mcp-server/src/http/auth.ts`\n- `callTool` in `packages/mcp-server/src/mcp/dispatch.ts`\n- `toolsForRole` in `packages/mcp-server/src/mcp/dispatch.ts`\n- `tools` in `packages/mcp-server/src/mcp/tools/index.ts`\n\nI will refine the draft to be precise and strictly follow the requested format. I'll ensure all claims are grounded in the code with the exact symbol and file paths.\n\nOne minor thing: The draft says `createHttpServer()` but I should verify if that's the exact symbol. The verification report says `packages/mcp-server/src/bin/http.ts` (lines 187–200) explicitly instantiates `publicServer` and `internalServer`. I'll stick to what's verified.\n\nI will produce the final answer now.\nStructure:\n1. Two HTTP Listeners/Surfaces\n2. Paths Served by the Public Listener\n3. Paths Served by the Internal Listener\n4. Exact Role Resolution of `authenticateMcp`\n5. Why `/mcp` Can Never Resolve to Admin\n6. Location of the `adminOnly` Gate Enforcement\n7. How `adminOnly` Enforcement Applies to All Seven Tools\n\nI will carefully cite each symbol.\nAll looks solid. Proceeding. \nI will output only the final answer.\nLet's double check the exact paths and symbols from the verification report to be safe.\n- `publicServer`, `internalServer` in `packages/mcp-server/src/bin/http.ts`\n- `RouteSurface` in `packages/mcp-server/src/http/routes.ts`\n- `createRouteHandler` in `packages/mcp-server/src/http/routes.ts`\n- `authenticateMcp` in `packages/mcp-server/src/http/auth.ts`\n- `resolveAgent` in `packages/mcp-server/src/http/auth.ts`\n- `callTool` in `packages/mcp-server/src/mcp/dispatch.ts`\n- `toolsForRole` in `packages/mcp-server/src/mcp/dispatch.ts`\n- `tools` in `packages/mcp-server/src/mcp/tools/index.ts`\n\nEverything matches. I will generate the response. \nI'll make sure the formatting matches the request: \"Cite `symbol` in `path/to/file.ts`.\"\nI will present it clearly.\nDone. \nOutput matches the refined draft.✅\nProceeds. \n[Output Generation] -> *Self-Correction/Verification during thought*: \nWait, let's verify the exact symbol names from the prompt's verification report. It says `authenticateMcp`, `resolveAgent`, `callTool`, `toolsForRole`, `tools`, `publicServer`, `internalServer`, `RouteSurface`, `createRouteHandler`. All good.\nI will produce the final answer now. \nAll steps covered. No extra fluff. Direct and precise.\nOutput matches response. \nProceeds. \n[Final Check of the Prompt]: \"Revise the draft into a FINAL, complete, correct answer. Incorporate EVERY correction and every missing symbol named in the verification report. Cite `symbol` in `path/to/file.ts`. Output ONLY the final answer.\"\nThe verification report says \"No corrections needed.\" So I just need to output the polished draft with proper citations.\nI will ensure every symbol is cited exactly as requested.\nReady. \nOutput Generation. \n*(Done.)*\n",
+    "toolCalls": [],
+    "finish": "stop"
+  }
+]

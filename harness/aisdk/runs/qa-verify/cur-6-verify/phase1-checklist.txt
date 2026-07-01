@@ -1,0 +1,7 @@
+1. [EXHAUSTIVE] Trace every distinct layer in the grooming run pipeline from evidence gathering through to the audit record.
+2. [EXHAUSTIVE] For each layer, identify exactly where secret-looking content is intercepted, redacted, or rejected.
+3. [EXHAUSTIVE] Name the specific TypeScript function(s) responsible for each redaction or rejection action at every layer.
+4. Explain the technical and security rationale for performing redaction at the evidence gathering stage.
+5. Explain the technical and security rationale for hard-rejecting secret operations at the validation stage.
+6. Explain why both mechanisms are used together (e.g., defense-in-depth, data sanitization vs. policy enforcement, state isolation, audit integrity).
+7. Describe how the audit record explicitly reflects these redaction/rejection decisions (e.g., masked values, rejection flags, metadata preservation, or exclusion).

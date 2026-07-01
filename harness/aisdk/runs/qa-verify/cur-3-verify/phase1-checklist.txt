@@ -1,0 +1,5 @@
+1. [EXHAUSTIVE] List every hard guard applied by `validateOne`, strictly in execution order.
+2. For each guard, specify the exact fixed reject reason it emits upon failure.
+3. For each guard, identify the specific helper function it delegates to for validation logic.
+4. Explicitly state which of these guards operate on an op's resulting content rather than its raw input.
+5. Verify that the enumeration covers all hard guards in `validateOne` and excludes soft guards, soft checks, or non-guard logic.

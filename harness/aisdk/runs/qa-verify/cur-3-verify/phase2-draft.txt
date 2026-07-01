@@ -1,0 +1,88 @@
+Now I have all the information needed. Let me compile the complete answer.
+
+---
+
+## DRAFT ANSWER
+
+The `validateOne` function in `packages/core/src/grooming-validate.ts` (line 111) applies **7 hard guards** in strict execution order. The file header (lines 1–15) explicitly labels these as "HARD GUARDS the apply layer must never relax."
+
+---
+
+### 1. Referential Guard (lines 115–117)
+
+- **Reject reason**: `"references a memory not in the evidence"`
+- **Helper delegated to**: `referencedMemoryIds(op)` in `packages/core/src/grooming-validate.ts` (line 161) — extracts the source memory IDs from the op. The actual check (`gate.items.has(id)`) is inline.
+- **Operates on**: Raw input (the op's referenced memory IDs)
+
+### 2. Proposed-Source Guard (lines 121–125)
+
+- **Reject reason**: `"operates on a proposed memory"`
+- **Helper delegated to**: `referencedMemoryIds(op)` (line 161) for IDs; `MUTATES_SOURCE.has(op.type)` (line 70) to determine if the op type mutates a source. The status check (`gate.items.get(id)?.status === "proposed"`) is inline.
+- **Operates on**: Raw input (the op's type and referenced memory IDs)
+
+### 3. Slice-Boundary Guard (lines 130–132)
+
+- **Reject reason**: `"would change a slice-boundary field (visibility)"`
+- **Helper delegated to**: `patchTouchesBoundary(patch)` in `packages/core/src/grooming-validate.ts` (line 217) — checks if `patch.visibility !== undefined`.
+- **Operates on**: Raw input (the op's `patch` field)
+
+### 4. Secret Guard (lines 135–138)
+
+- **Reject reason**: `"contains secret-looking material"`
+- **Helpers delegated to**:
+  - `newMemoriesOf(op)` (line 176) — extracts brand-new memories the op introduces
+  - `memoryHasSecret(m)` (line 221) — checks a `GroomingMemoryInput` for secrets; delegates to `textHasSecret(fields)` (line 234), which calls `redactSecrets(field).count > 0` from `packages/core/src/grooming-redaction.js`
+  - `patchHasSecret(patch)` (line 225) — checks a `GroomingMemoryPatch` for secrets; also delegates to `textHasSecret`
+- **Operates on**: Raw input (the new memories and patch content)
+
+### 5. Empty Guard (lines 143–145)
+
+- **Reject reason**: `"would create an empty memory"`
+- **Helper delegated to**: `resultingContent(op, gate)` (line 196) — computes the content that would exist after the op is applied (for `update`, this is the patch merged over the existing memory). The emptiness check (`c.title.trim() === "" || c.body.trim() === ""`) is inline.
+- **Operates on**: **Resulting content** (not raw input)
+
+### 6. Duplicate Guard (lines 147–149)
+
+- **Reject reason**: `"would duplicate an active memory"`
+- **Helpers delegated to**:
+  - `resultingContent(op, gate)` (line 196) — computes resulting content
+  - `duplicatesActive(content, sources, activeMemories)` (line 241) — checks if the content's fingerprint matches any active memory (excluding the op's own sources); uses `curationContentFingerprint` from `packages/core/src/grooming-fingerprint.ts` (line 61)
+- **Operates on**: **Resulting content** (not raw input)
+
+### 7. Resurrection Guard (lines 150–152)
+
+- **Reject reason**: `"would resurrect archived content"`
+- **Helpers delegated to**:
+  - `resultingContent(op, gate)` (line 196) — computes resulting content
+  - `matchesTombstone(candidate, tombstones)` in `packages/core/src/grooming-fingerprint.ts` (line 93) — checks if the candidate's fingerprint or normalized title matches any tombstone
+- **Operates on**: **Resulting content** (not raw input)
+
+---
+
+### Guards Operating on Resulting Content vs. Raw Input
+
+| Guard | Operates On |
+|---|---|
+| Referential | Raw input |
+| Proposed-source | Raw input |
+| Slice-boundary | Raw input |
+| Secret | Raw input |
+| **Empty** | **Resulting content** |
+| **Duplicate** | **Resulting content** |
+| **Resurrection** | **Resulting content** |
+
+The file header comment (line 11) explicitly confirms this distinction:
+
+> `empty/duplicate/resurrection: applied to the RESULTING content of every op (including an update's patched memory), not just brand-new memories.`
+
+---
+
+### Verification: Exhaustive Coverage
+
+The enumeration above covers all 7 hard guards in `validateOne`. The final line (154):
+
+```typescript
+return { decision: "accept", targetRequiresApproval: touchesProtected(op, gate.items) };
+```
+
+calls `touchesProtected(op, gate.items)` (line 260), but this is **not a guard** — it is a soft classification that sets the `targetRequiresApproval` flag for downstream D13 apply-layer policy decisions (as noted in the header comment, line 13–14). It does not reject any operation.

@@ -1,0 +1,8 @@
+{"t":1782918200238,"tool":"grep","pattern":"validateOne"}
+{"t":1782918201695,"tool":"read_file","path":"packages/core/src/grooming-validate.ts"}
+{"t":1782918219029,"tool":"grep","pattern":"function (referencedMemoryIds|newMemoriesOf|patchTouchesBoundary|memoryHasSecret|patchHasSecret|textHasSecret|resultingContent|duplicatesActive|matchesTombstone|touchesProtected)"}
+{"t":1782918220824,"tool":"read_file","path":"packages/core/src/grooming-fingerprint.ts"}
+{"t":1782918268577,"tool":"read_file","path":"packages/core/src/grooming-validate.ts"}
+{"t":1782918299715,"tool":"read_file","path":"packages/core/src/grooming-fingerprint.ts"}
+{"t":1782918305534,"tool":"list_dir","path":"packages/core/src"}
+{"t":1782918309643,"tool":"read_file","path":"packages/core/src/grooming-redaction.ts"}

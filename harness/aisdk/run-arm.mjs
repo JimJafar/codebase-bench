@@ -71,6 +71,70 @@ async function runSubAgent(question) {
   return res.text || '(sub-agent returned nothing)';
 }
 
+// Forced-verification scaffold (arm "verify"): the harness MECHANICALLY drives the model
+// through the loop a frontier model runs internally and Qwen skips — decompose -> draft ->
+// VERIFY-against-code (mandatory, incl. exhaustiveness/negative checks) -> revise -> (repeat).
+// The model cannot satisfice past the draft: phases 3-4 always run. Mirrors the opus-vs-qwen
+// process study. Read-only (comprehension). Returns the final answer + a flat step log.
+async function runVerifyScaffold(question, baseSystem, scaffoldTools) {
+  const allSteps = [];
+  const gen = async (phase, opts) => {
+    const res = await generateText({ model: marvin(MODEL), temperature: 0, seed: 42, abortSignal: ctrl.signal, ...opts });
+    (res.steps || []).forEach((s) => allSteps.push({ phase, text: s.text, reasoning: s.reasoningText || '',
+      toolCalls: (s.toolCalls || []).map(c => ({ name: c.toolName, input: c.input })), finish: s.finishReason }));
+    return res.text || '';
+  };
+  // Phase 1 — DECOMPOSE (no tools): force an explicit checklist, flag exhaustive parts.
+  const checklist = await gen('decompose', {
+    stopWhen: stepCountIs(1),
+    system: 'You are about to answer a question about a TypeScript codebase. Do NOT answer it yet. First, '
+      + 'decompose the question into an explicit CHECKLIST of every distinct thing a COMPLETE answer must '
+      + 'contain. For any part that says "enumerate every / list all / for each / trace every", mark it '
+      + '[EXHAUSTIVE] — you will later have to PROVE the list is complete, not merely plausible. Output ONLY '
+      + 'a numbered checklist.',
+    prompt: question,
+  });
+  await fs.writeFile(`${OUT}/phase1-checklist.txt`, checklist);
+  // Phase 2 — INVESTIGATE + DRAFT (tools).
+  let draft = await gen('draft', {
+    stopWhen: stepCountIs(14), tools: scaffoldTools,
+    system: baseSystem + '\n\nInvestigate with the tools, then produce a DRAFT answer addressing EVERY '
+      + 'checklist item below. Cite `symbol` in `path/to/file.ts`.\n\nCHECKLIST:\n' + checklist,
+    prompt: question,
+  });
+  await fs.writeFile(`${OUT}/phase2-draft.txt`, draft);
+  // Phases 3-4 — VERIFY (forced, skeptical) + REVISE, up to 2 rounds; stop when clean.
+  let final = draft;
+  for (let round = 1; round <= 2; round++) {
+    const report = await gen(`verify${round}`, {
+      stopWhen: stepCountIs(14), tools: scaffoldTools,
+      system: 'You are a SKEPTICAL verifier. Given a DRAFT answer and its CHECKLIST, verify it against the '
+        + 'ACTUAL code with the tools — assume it is wrong until proven right:\n'
+        + '(a) For EACH `symbol` the draft cites, grep/read to confirm it exists at that path AND does what '
+        + 'the draft claims.\n'
+        + '(b) For EACH [EXHAUSTIVE] item, run a SEARCH that would expose anything missing (grep every `case` '
+        + 'in the switch, every `reject(` reason, every call site, every layer) and compare to the draft. '
+        + 'NAME whatever the draft missed.\n'
+        + '(c) Flag anything unconfirmed or wrong.\n'
+        + 'Output a VERIFICATION REPORT — per checklist item: CONFIRMED | WRONG:<what> | INCOMPLETE:<missing '
+        + 'symbols>. Name concrete symbols and files.',
+      prompt: 'CHECKLIST:\n' + checklist + '\n\nDRAFT ANSWER:\n' + draft,
+    });
+    await fs.writeFile(`${OUT}/phase3-verify${round}.txt`, report);
+    final = await gen(`revise${round}`, {
+      stopWhen: stepCountIs(3), tools: scaffoldTools,
+      system: baseSystem + '\n\nRevise the draft into a FINAL, complete, correct answer. Incorporate EVERY '
+        + 'correction and every missing symbol named in the verification report. Cite `symbol` in '
+        + '`path/to/file.ts`. Output ONLY the final answer.',
+      prompt: 'CHECKLIST:\n' + checklist + '\n\nPREVIOUS DRAFT:\n' + draft + '\n\nVERIFICATION REPORT:\n' + report,
+    });
+    await fs.writeFile(`${OUT}/phase4-final${round}.txt`, final);
+    draft = final;
+    if (!/\b(WRONG|INCOMPLETE|missing)\b/i.test(report)) break; // verifier found nothing -> stop
+  }
+  return { final, steps: allSteps };
+}
+
 // Assemble tools for the arm.
 const tools = { ...baseTools(WORKDIR, log) };
 let serenaHandle = null;
@@ -204,6 +268,12 @@ const timer = setTimeout(() => ctrl.abort(), TIMEOUT);
 const start = Date.now();
 let outcome = 'error', text = '', steps = [], usage = null, errMsg = null;
 try {
+  if (ARM === 'verify') {
+    const r = await runVerifyScaffold(prompt, system, tools);
+    text = r.final;
+    steps = r.steps.map((s, i) => ({ i, ...s }));
+    outcome = 'completed';
+  } else {
   const res = await generateText({
     model: marvin(MODEL),
     temperature: 0, seed: 42,
@@ -216,6 +286,7 @@ try {
   text = res.text; usage = res.usage;
   steps = res.steps.map((s, i) => ({ i, text: s.text, reasoning: s.reasoningText || '', toolCalls: (s.toolCalls || []).map(c => ({ name: c.toolName, input: c.input })), finish: s.finishReason }));
   outcome = 'completed';
+  }
 } catch (e) {
   errMsg = String(e?.message || e);
   outcome = ctrl.signal.aborted ? 'timeout' : 'error';

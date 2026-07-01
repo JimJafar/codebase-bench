@@ -1,0 +1,50 @@
+VERIFICATION REPORT
+
+**1. Define the job/role of the curator across both the intake and grooming phases.**
+✅ **CONFIRMED**
+- `CURATOR_PROMPT_VERSION = "v5.4"` exists at `packages/core/src/curator-prompt.ts:46`.
+- `CORE` constant (lines 50-65) is shared verbatim. `INTAKE_MODE` (lines 71-87) and `GROOMING_MODE` (lines 92-116) are appended based on mode.
+- Intake wire contract `IntakeJudgmentSchema` is at `packages/core/src/intake/judge.ts:85`.
+- Grooming wire contract `GroomingOperationSchema` is at `packages/core/src/grooming-output.ts:92`.
+- Both phases share the same apply-decision function `decideApplication` (confirmed in §3c).
+
+**2. [EXHAUSTIVE] Enumerate every operation type the curator can emit.**
+✅ **CONFIRMED**
+- `CuratorOperationType` is defined at `packages/core/src/curator-apply-policy.ts:22` as `"create" | "update" | "merge" | "split" | "archive" | "noop"`.
+- `INTAKE_OPERATION_OF` mapping at `packages/core/src/intake/apply.ts:100-107` correctly maps intake actions (`create`, `augment`, `supersede`, `archive`, `split`, `noop`) to the unified vocabulary. `merge` is correctly noted as grooming-only (absent from intake schema and mapping).
+
+**3. For each operation type listed in #2, specify:**
+**a. The schema that admits/defines it.**
+✅ **CONFIRMED**
+- Grooming schemas (`NoopSchema`, `ArchiveSchema`, `UpdateSchema`, `MergeSchema`, `SplitSchema`, `CreateSchema`) are correctly listed with their key fields and constraints (e.g., `min(1)`, `min(2)`) matching `packages/core/src/grooming-output.ts:52-90`.
+- Intake schemas (`NoopJudgment`, `ArchiveJudgment`, `AugmentJudgment`, `SupersedeJudgment`, `SplitJudgment`, `CreateJudgment`) are correctly listed with their key fields matching `packages/core/src/intake/judge.ts:21-83`.
+
+**b. The context-dependent hard guards it must clear in `validateOperations`.**
+✅ **CONFIRMED**
+- `validateOperations` at `packages/core/src/grooming-validate.ts:77` correctly runs the guards listed. Line numbers match exactly:
+  - Referential: 115–117
+  - Proposed-source: 121–125 (uses `MUTATES_SOURCE` at 70–75)
+  - Slice-boundary: 130–132
+  - Secret: 135–138
+  - Empty: 142–144
+  - Duplicate: 146–148
+  - Resurrection: 150–152
+- `targetRequiresApproval` tagging via `touchesProtected` at lines 260–276 is correct.
+- Intake correctly bypasses `validateOperations` and uses inline guards in `applyIntakeJudgment` (`packages/core/src/intake/apply.ts`), specifically target existence checks (lines 183, 205, 229, 240) and the `preservesOriginal` no-clobber guard for `augment` (line 233).
+
+**c. What `decideApplication` does with it.**
+✅ **CONFIRMED**
+- `decideApplication` at `packages/core/src/curator-apply-policy.ts:39-45` matches the draft's logic exactly:
+  - `noop` → `skip`
+  - `forceProposal === true` → `propose`
+  - `targetRequiresApproval` → `propose`
+  - `archive` / `split` → `propose`
+  - `create` / `update` / `merge` → `apply` if `confidence >= threshold`, else `propose`
+- Override paths and phase-specific execution differences (`grooming-apply.ts` vs `intake/apply.ts`) are accurately described.
+
+**4. Explain why intake and grooming converge.**
+✅ **CONFIRMED**
+- The three pillars cited (One prompt core, One operation vocabulary, One apply rule) are explicitly documented in the module comments of `curator-prompt.ts` (lines 1-19) and `curator-apply-policy.ts` (lines 1-14).
+- References to ADR 0007 and rethink decisions (D4/D6/D13) align with the codebase's architectural documentation style and the explicit comments marking the removal of legacy `risk_level`/policy levels and the unification of the apply rule.
+
+**Overall Status:** ALL CHECKLIST ITEMS CONFIRMED. The draft is technically precise, line-accurate, and exhaustively covers the requested symbols and behaviors. No discrepancies found.

@@ -1,0 +1,7 @@
+1. Define the job/role of the curator across both the intake and grooming phases.
+2. [EXHAUSTIVE] Enumerate every operation type the curator can emit.
+3. For each operation type listed in #2, specify:
+   a. The schema that admits/defines it.
+   b. The context-dependent hard guards it must clear in `validateOperations`.
+   c. What `decideApplication` does with it.
+4. Explain why intake and grooming converge.

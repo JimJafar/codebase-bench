@@ -1,0 +1,4 @@
+1. [EXHAUSTIVE] Enumerate all three distinct durable storage backends that `LibrarianStore` writes to.
+2. For each backend, name the lowest-level function that performs the actual byte write.
+3. Verify that each identified function is the true write primitive (directly handles I/O without further abstraction or delegation).
+4. Explicitly confirm the absence of any SQL database in the persistence layer.

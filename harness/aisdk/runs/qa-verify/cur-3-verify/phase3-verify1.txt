@@ -1,0 +1,46 @@
+VERIFICATION REPORT
+
+**1. [EXHAUSTIVE] List every hard guard applied by `validateOne`, strictly in execution order.**
+✅ **CONFIRMED**
+The code at `packages/core/src/grooming-validate.ts` (lines 111–155) contains exactly 7 hard guards executed sequentially:
+1. Referential (lines 115–117)
+2. Proposed-source (lines 121–125)
+3. Slice-boundary (lines 130–132)
+4. Secret (lines 135–138)
+5. Empty (lines 143–145)
+6. Duplicate (lines 147–149)
+7. Resurrection (lines 150–152)
+Execution order and count match the draft exactly.
+
+**2. For each guard, specify the exact fixed reject reason it emits upon failure.**
+✅ **CONFIRMED**
+All 7 reject reasons match the source code verbatim:
+- `"references a memory not in the evidence"` (line 116)
+- `"operates on a proposed memory"` (line 123)
+- `"would change a slice-boundary field (visibility)"` (line 131)
+- `"contains secret-looking material"` (line 137)
+- `"would create an empty memory"` (line 144)
+- `"would duplicate an active memory"` (line 148)
+- `"would resurrect archived content"` (line 151)
+
+**3. For each guard, identify the specific helper function it delegates to for validation logic.**
+✅ **CONFIRMED** (with minor technical clarification)
+All helper delegations are correct and line numbers match:
+- `referencedMemoryIds` (line 161)
+- `MUTATES_SOURCE.has()` (line 70) — *Note: `MUTATES_SOURCE` is a `ReadonlySet` constant, not a standalone function, but the draft correctly identifies it as the mechanism used.*
+- `patchTouchesBoundary` (line 217)
+- `newMemoriesOf` (line 176), `memoryHasSecret` (line 221), `patchHasSecret` (line 225), `textHasSecret` (line 234)
+- `redactSecrets` (line 142 in `grooming-redaction.ts`) — *Note: Draft cites `.js` extension; physical file is `.ts`, but this is standard ESM import syntax in TS projects and does not affect correctness.*
+- `resultingContent` (line 196)
+- `duplicatesActive` (line 241), `curationContentFingerprint` (line 61 in `grooming-fingerprint.ts`)
+- `matchesTombstone` (line 93 in `grooming-fingerprint.ts`)
+
+**4. Explicitly state which of these guards operate on an op's resulting content rather than its raw input.**
+✅ **CONFIRMED**
+The draft correctly identifies the **Empty**, **Duplicate**, and **Resurrection** guards as operating on resulting content. This is explicitly supported by the code comment on lines 140–141: `// 5. Empty / duplicate / resurrection — over the RESULTING content of the op...` and the shared call to `resultingContent(op, gate)` on line 142.
+
+**5. Verify that the enumeration covers all hard guards in `validateOne` and excludes soft guards, soft checks, or non-guard logic.**
+✅ **CONFIRMED**
+The enumeration is exhaustive. The draft correctly excludes `touchesProtected(op, gate.items)` (line 154), accurately classifying it as a soft classification/tagging mechanism for downstream policy (`targetRequiresApproval`) rather than a hard guard that emits a `reject` outcome. The file header (lines 4–14) corroborates this distinction.
+
+**Overall Verdict:** The draft answer is **fully accurate, exhaustive, and correctly aligned** with the source code. All symbols, line numbers, reject reasons, helper delegations, and operational scopes are verified.

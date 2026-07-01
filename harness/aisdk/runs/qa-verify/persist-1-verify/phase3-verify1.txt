@@ -1,0 +1,82 @@
+Now I have all the information needed. Let me compile the verification report.
+
+---
+
+## VERIFICATION REPORT
+
+Since the DRAFT ANSWER is empty, I'm providing a complete analysis of the actual codebase for verification against the checklist.
+
+### Checklist Item 1: [EXHAUSTIVE] Enumerate all three distinct durable storage backends that `LibrarianStore` writes to.
+
+**CONFIRMED** — Three distinct durable storage backends exist:
+
+| # | Backend | Location | File Types |
+|---|---------|----------|------------|
+| 1 | **Git-backed vault** | `<dataDir>/vault/` | `.md` files (memories, handoffs, references, inbox, primer.md, curator addendums) |
+| 2 | **Sidecar JSON files** | `<dataDir>/` (outside vault) | `settings.json`, `curation-runs.json`, `intake-runs.json` |
+| 3 | **Embedding cache** | `<dataDir>/embeddings-cache/` | `.json` files (per-file cached vectors) |
+
+**Evidence:**
+- `librarian-store.ts:231`: `const vault = createVault({ dataDir })` — creates the git-backed vault
+- `librarian-store.ts:283-286`: `createJsonSettingsStore({ filePath: path.join(dataDir, "settings.json"), ... })` — settings sidecar
+- `librarian-store.ts:290-293`: `createJsonCurationStore({ filePath: path.join(dataDir, "curation-runs.json"), ... })` — curation sidecar
+- `librarian-store.ts:299-301`: `createJsonIntakeStore({ filePath: resolveIntakeRunsPath(dataDir) })` — intake sidecar
+- `librarian-store.ts:256-261`: `createEmbeddingCache({ dir: path.join(dataDir, "embeddings-cache"), ... })` — embedding cache
+
+---
+
+### Checklist Item 2: For each backend, name the lowest-level function that performs the actual byte write.
+
+**CONFIRMED** — The lowest-level write functions are:
+
+| Backend | Function | File:Line |
+|---------|----------|-----------|
+| Git-backed vault | `writeText()` | `vault.ts:95-99` |
+| Sidecar JSON (settings) | `writeAll()` | `settings-store.ts:46-55` |
+| Sidecar JSON (curation) | `writeAll()` | `curation-store.ts:88-91` |
+| Sidecar JSON (intake) | `writeAll()` | `intake-store.ts:91-94` |
+| Embedding cache | `put()` | `embedding-cache.ts:107-117` |
+
+---
+
+### Checklist Item 3: Verify that each identified function is the true write primitive (directly handles I/O without further abstraction or delegation).
+
+**CONFIRMED** — All five functions call `fs.writeFileSync()` directly with no further delegation:
+
+1. **`vault.ts:98`**: `fs.writeFileSync(abs, content, "utf8");`
+2. **`settings-store.ts:51`**: `fs.writeFileSync(filePath, \`${JSON.stringify(map, null, 2)}\n\`, { encoding: "utf8", mode: 0o600 });`
+3. **`curation-store.ts:90`**: `fs.writeFileSync(filePath, \`${JSON.stringify(data, null, 2)}\n\`, "utf8");`
+4. **`intake-store.ts:93`**: `fs.writeFileSync(filePath, \`${JSON.stringify(data, null, 2)}\n\`, "utf8");`
+5. **`embedding-cache.ts:113`**: `fs.writeFileSync(recordPath(relPath), JSON.stringify(record), "utf8");`
+
+Each function:
+- Calls `fs.writeFileSync()` directly (Node.js built-in)
+- Does NOT delegate to any other write abstraction
+- Does NOT use any database driver or ORM
+
+---
+
+### Checklist Item 4: Explicitly confirm the absence of any SQL database in the persistence layer.
+
+**CONFIRMED** — No SQL database exists in the persistence layer.
+
+**Evidence:**
+- `grep` for `sqlite|better-sqlite|sql\.js|database\.open|db\.exec|db\.prepare` in `packages/core/src` returned **only** references in `migrate-data-dir.ts:135-137`, which are **archival labels** for retired SQLite files:
+  ```typescript
+  { name: "librarian.sqlite", note: "the retired SQLite backend's database" },
+  { name: "librarian.sqlite-wal", note: "the retired SQLite backend's WAL" },
+  { name: "librarian.sqlite-shm", note: "the retired SQLite backend's shared memory file" },
+  ```
+- `grep` for `import.*sqlite|require.*sqlite` returned **no matches** anywhere in the codebase
+- The CHANGELOG.md confirms: "Markdown is the only backend" (line 100 of `docs/specs/2026-06-12-rethink.md`)
+
+---
+
+### Summary
+
+| Checklist Item | Status | Notes |
+|----------------|--------|-------|
+| 1. Enumerate 3 backends | **CONFIRMED** | Vault (markdown), Sidecar JSON, Embedding cache |
+| 2. Name lowest-level write functions | **CONFIRMED** | `writeText`, `writeAll` (×3), `put` |
+| 3. Verify true write primitives | **CONFIRMED** | All call `fs.writeFileSync()` directly |
+| 4. Confirm no SQL database | **CONFIRMED** | SQLite is retired; only archival references remain |

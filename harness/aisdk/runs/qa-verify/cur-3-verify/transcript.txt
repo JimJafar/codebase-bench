@@ -1,0 +1,67 @@
+## Final Answer
+
+The `validateOne` function in `packages/core/src/grooming-validate.ts` applies exactly **7 hard guards** in strict execution order. Each guard performs a deterministic check and emits a fixed reject reason upon failure.
+
+### 1. Referential Guard
+- **Reject reason**: `"references a memory not in the evidence"`
+- **Helper delegated to**: `referencedMemoryIds` in `packages/core/src/grooming-validate.ts` (extracts source memory IDs; the existence check against `gate.items` is performed inline).
+- **Operates on**: Raw input
+
+### 2. Proposed-Source Guard
+- **Reject reason**: `"operates on a proposed memory"`
+- **Helper delegated to**: `referencedMemoryIds` in `packages/core/src/grooming-validate.ts` for ID extraction; `MUTATES_SOURCE` in `packages/core/src/grooming-validate.ts` (a `ReadonlySet` constant) to determine if the operation type mutates a source. The status check against `gate.items` is performed inline.
+- **Operates on**: Raw input
+
+### 3. Slice-Boundary Guard
+- **Reject reason**: `"would change a slice-boundary field (visibility)"`
+- **Helper delegated to**: `patchTouchesBoundary` in `packages/core/src/grooming-validate.ts` (checks if `patch.visibility !== undefined`).
+- **Operates on**: Raw input
+
+### 4. Secret Guard
+- **Reject reason**: `"contains secret-looking material"`
+- **Helpers delegated to**: 
+  - `newMemoriesOf` in `packages/core/src/grooming-validate.ts` (extracts brand-new memories introduced by the op)
+  - `memoryHasSecret` in `packages/core/src/grooming-validate.ts` (checks `GroomingMemoryInput` for secrets)
+  - `patchHasSecret` in `packages/core/src/grooming-validate.ts` (checks `GroomingMemoryPatch` for secrets)
+  - Both delegate to `textHasSecret` in `packages/core/src/grooming-validate.ts`, which calls `redactSecrets` in `packages/core/src/grooming-redaction.ts` to count redacted tokens.
+- **Operates on**: Raw input
+
+### 5. Empty Guard
+- **Reject reason**: `"would create an empty memory"`
+- **Helper delegated to**: `resultingContent` in `packages/core/src/grooming-validate.ts` (computes the post-operation content by merging patches over existing memories where applicable). The emptiness check (`title.trim() === "" || body.trim() === ""`) is performed inline.
+- **Operates on**: **Resulting content**
+
+### 6. Duplicate Guard
+- **Reject reason**: `"would duplicate an active memory"`
+- **Helpers delegated to**: 
+  - `resultingContent` in `packages/core/src/grooming-validate.ts` (computes post-operation content)
+  - `duplicatesActive` in `packages/core/src/grooming-validate.ts` (compares the content's fingerprint against active memories, excluding the op's own sources)
+  - Delegates to `curationContentFingerprint` in `packages/core/src/grooming-fingerprint.ts` for hash generation.
+- **Operates on**: **Resulting content**
+
+### 7. Resurrection Guard
+- **Reject reason**: `"would resurrect archived content"`
+- **Helpers delegated to**: 
+  - `resultingContent` in `packages/core/src/grooming-validate.ts` (computes post-operation content)
+  - `matchesTombstone` in `packages/core/src/grooming-fingerprint.ts` (checks if the candidate's fingerprint or normalized title matches any archived tombstone).
+- **Operates on**: **Resulting content**
+
+---
+
+### Guards Operating on Resulting Content vs. Raw Input
+| Guard | Operates On |
+|---|---|
+| Referential | Raw input |
+| Proposed-source | Raw input |
+| Slice-boundary | Raw input |
+| Secret | Raw input |
+| **Empty** | **Resulting content** |
+| **Duplicate** | **Resulting content** |
+| **Resurrection** | **Resulting content** |
+
+The file header explicitly confirms this distinction: `empty/duplicate/resurrection` are applied to the **resulting content** of every operation (including an `update`'s patched memory), not merely to brand-new memory inputs.
+
+---
+
+### Verification: Exhaustive Coverage & Exclusion of Soft Logic
+The enumeration above covers **all 7 hard guards** in `validateOne`. The final line of the function calls `touchesProtected` in `packages/core/src/grooming-validate.ts`, but this is explicitly **not a guard**. It is a soft classification mechanism that sets the `targetRequiresApproval` flag for downstream apply-layer policy decisions. It does not emit a `reject` outcome and is correctly excluded from the hard guard list. All other logic in the function consists solely of the 7 guards listed above, executed sequentially.
