@@ -1,0 +1,127 @@
+TRACE: secret-looking content redaction / rejection across a grooming (curation) run
+
+The pipeline is: gather evidence → deterministic pre-pass → build prompt → LLM →
+parse output → validate → apply → record audit. Secret handling appears at TWO
+distinct trust boundaries, in opposite data-flow directions:
+
+  (A) EGRESS — evidence flowing OUT to the LLM  → REDACTION (a lossy transform)
+  (B) INGRESS — the model's output flowing INTO persisted memory / the audit row
+      → HARD REJECTION at the write boundary, plus redaction as defence-in-depth.
+
+======================================================================
+LAYER 1 — Gather time: redact evidence before the prompt is built
+======================================================================
+File: packages/core/src/grooming-evidence.ts
+  - gatherMemoryEvidence()  drives the gather; owns redaction + truncation.
+  - toItem()  redacts each active/proposed memory's title and body.
+  - toTombstone()  redacts the emitted tombstone TITLE (the body is fingerprinted
+    but never emitted).
+  - redact()  (local helper) calls redactSecrets() and accumulates
+    stats.redactionCount, surfaced on the bundle as `redactionCount`.
+
+File: packages/core/src/grooming-redaction.ts
+  - redactSecrets()  the actual known-format redactor (PEM keys, JWTs, provider
+    token shapes, basic-auth URLs, `key = secret` assignments). Pure + idempotent,
+    returns { redacted, count }.
+    The file header (lines 4-7) states the WHY: evidence is scrubbed BEFORE prompt
+    construction because "catching secrets at output-validation time is too late,
+    since the value would already have been sent to the LLM."
+
+======================================================================
+LAYER 2 — Fingerprint contract: redact-then-fingerprint (resurrection keys)
+======================================================================
+File: packages/core/src/grooming-fingerprint.ts
+  - curationContentFingerprint()  and  curationNormalizedTitle()  redact FIRST,
+    then hash/normalize. This keeps a secret-bearing memory from slipping the
+    resurrection guard via a raw-vs-redacted key mismatch, and it lets tombstones
+    carry only a fingerprint of the (redacted) body — deleted content is never
+    re-exposed. Used by toTombstone() (gather) and matchesTombstone() (validate).
+
+======================================================================
+LAYER 3 — Input-hash provenance: redact the admin addendum
+======================================================================
+File: packages/core/src/grooming-worker.ts
+  - computeInputHash()  folds `redactSecrets(addendum).redacted` into the §10.2
+    idempotency hash, so a secret in the admin addendum never lands in the
+    persisted input-hash provenance.
+
+======================================================================
+LAYER 4 — Output parse: keep untrusted (possibly secret) text out of audit reasons
+======================================================================
+File: packages/core/src/grooming-output.ts
+  - summarizeIssues()  builds a schema-reject reason from the Zod issue CODE + PATH
+    only — never Zod's message text or the offending key/value. Comment (lines
+    155-160): an `unrecognized_keys` message echoes the model's key verbatim, so
+    passing it through "would route untrusted (possibly secret-looking) text
+    straight into the persisted audit row."
+
+======================================================================
+LAYER 5 — Validation: HARD-REJECT any op carrying secret-looking content
+======================================================================
+File: packages/core/src/grooming-validate.ts
+  - validateOne()  check #4 (lines 134-138): rejects with the fixed reason
+    "contains secret-looking material" — never written.
+  - memoryHasSecret()  (create/merge/split new memories) and  patchHasSecret()
+    (update patch) feed  textHasSecret(), which flags a field when
+    `redactSecrets(field).count > 0`. It runs over title, body, tags, applies_to.
+    This is a HARD GUARD (file header: "the apply layer must never relax," runs in
+    code regardless of model confidence or admin addendum).
+
+======================================================================
+LAYER 6 — Apply / audit record: redact as defence-in-depth, drop payload on reject
+======================================================================
+File: packages/core/src/grooming-apply.ts
+  - applyOperations()  a rejected op (e.g. the LAYER-5 secret reject) is recorded
+    "skipped" with the value-free reason and an EMPTY payload (line 102) — its
+    content is never persisted.
+  - record()  redacts the model's rationale via `redactSecrets(rationale).redacted`
+    before writing the audit row (an accepted op's prose could still carry a
+    hallucinated secret).
+  - operationPayload()  deliberately EXCLUDES the raw rationale from the recorded
+    payload (accepted content fields already passed the §10.5 secret guard).
+  - provenance()  and the archive branch's flagMemory() reason both redact the
+    rationale before it is written into a proposed memory's curator_note / the flag
+    reason (vault + git history).
+
+======================================================================
+WHY redaction at gather AND a hard reject at validation
+======================================================================
+They guard two different data flows across two different trust boundaries, and one
+cannot substitute for the other:
+
+1. Gather-time redaction (LAYER 1: gatherMemoryEvidence → redact → redactSecrets)
+   protects the EGRESS path: existing memory bodies read FROM the store on their
+   way OUT to the LLM. It must happen at gather because once the prompt is sent the
+   secret has already left the building (grooming-redaction.ts header). Redaction is
+   a lossy transform, which is fine here — the model only needs context, so
+   `[REDACTED:secret]` in the evidence costs nothing.
+
+2. Validation's secret hard-reject (LAYER 5: textHasSecret via validateOne)
+   protects the INGRESS path: the model's OUTPUT on its way INTO the memory of
+   record. Gather redaction did nothing about this content — the LLM can EMIT
+   brand-new secret-looking material that was never in the (already-redacted)
+   evidence: a fabricated/hallucinated token, or something it composed. So a second,
+   independent guard is required at the write boundary.
+
+3. Crucially, the response there is REJECTION, not redaction. You cannot safely
+   redact-and-store a model-proposed memory: a body rewritten to
+   `key = [REDACTED:secret]` would be corrupt, meaningless content to persist as a
+   real memory. Better to reject the whole operation and never write it (the
+   validate header: these are HARD GUARDS "the apply layer must never relax"). The
+   apply-layer redaction in LAYER 6 is then belt-and-braces on the surrounding
+   audit/provenance prose (rationale), which — unlike a stored memory body — CAN be
+   safely lossy-redacted.
+
+In short: gather redaction keeps secrets away from the model (transform on
+input/egress); validation's hard reject keeps model-invented secrets out of the
+store (reject on output/ingress); and the audit layer redacts the surrounding
+free-text so even the record of a rejection leaks nothing.
+
+Named functions (symbol @ file):
+  - redactSecrets @ packages/core/src/grooming-redaction.ts
+  - gatherMemoryEvidence, toItem, toTombstone, redact @ packages/core/src/grooming-evidence.ts
+  - curationContentFingerprint, curationNormalizedTitle, matchesTombstone @ packages/core/src/grooming-fingerprint.ts
+  - computeInputHash @ packages/core/src/grooming-worker.ts
+  - summarizeIssues @ packages/core/src/grooming-output.ts
+  - validateOne, memoryHasSecret, patchHasSecret, textHasSecret @ packages/core/src/grooming-validate.ts
+  - applyOperations, record, operationPayload, provenance @ packages/core/src/grooming-apply.ts

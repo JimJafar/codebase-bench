@@ -1,0 +1,41 @@
+All guards live in `validateOne` in `packages/core/src/grooming-validate.ts`. It runs the following seven hard guards in this fixed execution order (a guard returns on the first violation via the `reject` helper, which emits a fixed `{decision:"reject", reason}` string). "Delegates to" lists the helper(s) each guard calls:
+
+1. Referential
+   - Reject reason: "references a memory not in the evidence"
+   - Delegates to: `referencedMemoryIds(op)` (to enumerate ids), then `gate.items.has(id)`.
+   - Operates on: raw input (referenced ids).
+
+2. Proposed-source (only for mutating ops)
+   - Reject reason: "operates on a proposed memory"
+   - Delegates to: the `MUTATES_SOURCE` set and `referencedMemoryIds(op)`, then `gate.items.get(id)?.status`.
+   - Operates on: raw input.
+
+3. Slice-boundary (only for `update`)
+   - Reject reason: "would change a slice-boundary field (visibility)"
+   - Delegates to: `patchTouchesBoundary(op.patch)`.
+   - Operates on: raw input (the patch).
+
+4. Secret
+   - Reject reason: "contains secret-looking material"
+   - Delegates to: `newMemoriesOf(op)` + `memoryHasSecret` for new memories, and `patchHasSecret(op.patch)` for an update. Both `memoryHasSecret` and `patchHasSecret` call `textHasSecret`, which calls `redactSecrets` (imported from `grooming-redaction.ts`).
+   - Operates on: raw input (brand-new memories and the raw patch, not the merged result).
+
+5. Empty
+   - Reject reason: "would create an empty memory"
+   - Delegates to: `resultingContent(op, gate)` (shared), then checks `title.trim()===""` / `body.trim()===""`.
+   - Operates on: RESULTING content.
+
+6. Duplicate
+   - Reject reason: "would duplicate an active memory"
+   - Delegates to: `resultingContent(op, gate)` then `duplicatesActive(...)`, which calls `curationContentFingerprint` (from `grooming-fingerprint.ts`).
+   - Operates on: RESULTING content.
+
+7. Resurrection
+   - Reject reason: "would resurrect archived content"
+   - Delegates to: `resultingContent(op, gate)` then `matchesTombstone` (from `grooming-fingerprint.ts`) against `gate.tombstoneRefs`.
+   - Operates on: RESULTING content.
+
+If none reject, `validateOne` returns `{decision:"accept", targetRequiresApproval: touchesProtected(op, gate.items)}` — `touchesProtected` is the accept-path helper (tagging for the D13 apply decision), not a guard.
+
+WHICH GUARDS RUN OVER RESULTING CONTENT RATHER THAN RAW INPUT:
+Guards 5 (empty), 6 (duplicate), and 7 (resurrection) — they all consume `resultingContent(op, gate)`. For an `update`, `resultingContent` merges the patch over the existing memory (`op.patch.title ?? existing.title`, `op.patch.body ?? existing.body`), so these three guards cover an update's patched result, not just brand-new memories. Guards 1–4 (referential, proposed-source, slice-boundary, secret) operate on the op's raw input (referenced ids, the raw patch, and brand-new memories). This split is stated verbatim in the file's header comment (lines 10–12).

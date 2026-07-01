@@ -1,0 +1,19 @@
+The HTTP layer runs two `node:http` listeners, both built by `createHttpServer` (`packages/mcp-server/src/http/server.ts`) and bound in `bin/http.ts` (`packages/mcp-server/src/bin/http.ts`): `publicServer` (surface "public") and `internalServer` (surface "internal"). Each is a `createRouteHandler` (`packages/mcp-server/src/http/routes.ts`) parameterised by its `RouteSurface`. This is ADR 0008 P1 ("split the listener").
+
+PUBLIC surface — the published port (`LIBRARIAN_HOST:LIBRARIAN_PORT`, default 127.0.0.1:3838):
+- Paths served (in `createRouteHandler`'s public branch, routes.ts): `GET /healthz`, `GET /primer.md`, `/mcp` (GET status + POST JSON-RPC), and `POST /transcript`. Anything else, including `/trpc/*`, falls through to a 404 (the tRPC adapter is never even mounted on this surface: `trpcHandler` is `null` unless `surface === "internal"`).
+- Role `authenticateMcp` resolves (`packages/mcp-server/src/http/auth.ts`): for `/mcp` and `/transcript` it is called with `surface = "public"` and resolves ONLY `agent` — via `resolveAgent` (env `agentToken`, per-agent `agentTokenMap`, or DB-minted `verifyDbToken`), or the localhost/`allowNoAuth` bypass which also grants `agent`. Any miss returns `null` → 401 (`sendUnauthorized`). `/healthz` and `/primer.md` are unauthenticated by design (ahead of even the origin gate).
+
+INTERNAL surface — an unpublished loopback/docker-network port (`LIBRARIAN_TRPC_HOST:LIBRARIAN_TRPC_PORT`, default 127.0.0.1:3840):
+- Paths served (internal branch of `createRouteHandler`): ONLY `/trpc/*` (behind `isAllowedOrigin`); everything else — `/mcp`, `/healthz`, `/primer.md` — 404s.
+- Role `authenticateMcp` resolves: called with `surface = "internal"` (from `createContextFactory` in `packages/mcp-server/src/trpc/context.ts`) and unconditionally returns `{ role: "admin" }` with NO bearer. The socket itself is the trust boundary (ADR 0008 P3); the context factory maps that to tRPC role `admin`.
+
+WHY /mcp can never resolve to admin: `authenticateMcp` (auth.ts) branches on `surface`. The `admin` result exists on exactly one branch — `if (surface === "internal") return { role: "admin" }`. The "public" path (which is the only surface `/mcp` and `/transcript` ever pass, hardcoded as the third argument in routes.ts) has deliberately NO branch that returns `admin`: it can only return an `agent` result from `resolveAgent`, an `agent` result from the `allowNoAuth` bypass, or `null`. `resolveAgent` and `verifyDbToken` are documented to never return admin either. So a network peer on the published port cannot reach an admin action even if no admin token is configured — the admin token (`adminToken`) is no longer a network gate at all; it only seeds the tRPC context for the dashboard `auth.enable` timing-safe compare.
+
+WHERE the adminOnly gate is enforced for tool calls: in `callTool` inside `packages/mcp-server/src/mcp/dispatch.ts` (called from `dispatchMcp`'s `tools/call` branch):
+
+    if (tool.adminOnly && context.role !== "admin") {
+      throw new Error(`Tool ${name} requires admin authorization.`);
+    }
+
+`adminOnly` is an optional field on `ToolDefinition` (`packages/mcp-server/src/mcp/tool.ts`). The gate is also mirrored in `toolsForRole` (dispatch.ts), which filters `adminOnly` tools out of `tools/list` for non-admin roles. None of the seven registered tools (`recall`, `remember`, `flagMemory`, `storeHandoff`, `listHandoffs`, `claimHandoff`, `searchReferences` — `packages/mcp-server/src/mcp/tools/index.ts`) set `adminOnly`, so today the gate is a latent/dormant guard: it never fires because `tool.adminOnly` is always undefined for every tool the `/mcp` public surface can dispatch. It exists so that if any future tool sets `adminOnly: true`, it would be unreachable from `/mcp` (whose context role is always `agent`, never `admin`) and callable only where the role can be `admin`.

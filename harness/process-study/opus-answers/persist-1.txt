@@ -1,0 +1,90 @@
+QUESTION persist-1 — durable storage backends of the LibrarianStore
+
+The LibrarianStore is assembled in `createLibrarianStore` in
+`packages/core/src/store/librarian-store.ts`. It has NO SQL database; every
+durable write ultimately bottoms out at `node:fs`. There are THREE distinct
+physical persistence mechanisms, all on the local filesystem under the resolved
+`dataDir` (see `resolveDataDir` in `packages/core/src/store/librarian-store.ts`):
+
+────────────────────────────────────────────────────────────────────────
+1. THE GIT-VERSIONED MARKDOWN VAULT  (`<dataDir>/vault`)
+────────────────────────────────────────────────────────────────────────
+This is the primary durable knowledge store. Everything content-bearing lives
+here as markdown and is snapshotted by git:
+  - memories       → `writeMemory`/`updateMemory` in
+                     `packages/core/src/store/markdown/markdown-memory-store.ts`
+  - handoffs       → `createMarkdownHandoffStore` in
+                     `packages/core/src/store/markdown/markdown-handoff-store.ts`
+  - primer         → `writePrimer` in librarian-store.ts
+  - curator addenda→ `writeAddendum`/`rollbackAddendum` in librarian-store.ts
+  - intake inbox   → `writeInbox` in `packages/core/src/store/corpus/inbox.ts`
+  - vault explorer → `writeFile` in `packages/core/src/store/vault-files.ts`
+
+This backend has TWO byte-write layers, and the real write primitive of each:
+
+  (a) Working-tree file bytes — the REAL byte-write primitive is
+      `writeText` in `packages/core/src/store/corpus/vault.ts`
+      (the sole `fs.writeFileSync(abs, content, "utf8")`, vault.ts:98).
+      Every one of the callers above funnels through `vault.writeText`.
+
+  (b) Versioned/durable git-object bytes — written into `<dataDir>/vault/.git`
+      by the git subprocess. The lowest-level function is the internal `git()`
+      helper (`execFileSync("git", …)`, sync-git-ops.ts:89) invoked by
+      `commitAll` in `packages/core/src/store/git/sync-git-ops.ts` (the
+      `git(["commit", …])` at sync-git-ops.ts:133). `createLibrarianStore` calls
+      this via its `commit()` closure after every `writeText`. This is also the
+      artifact `pushVaultBackup` ships to a remote (`push` → `runGitWithToken`).
+
+  → Real write primitive: `writeText` (vault.ts) for the file bytes;
+    `commitAll` (via the `git`/`execFileSync` helper, sync-git-ops.ts) for the
+    versioned object bytes.
+
+────────────────────────────────────────────────────────────────────────
+2. PLAIN JSON SIDECAR FILES  (`<dataDir>/*.json`, OUTSIDE the vault)
+────────────────────────────────────────────────────────────────────────
+Non-knowledge bookkeeping + secrets, each a single JSON file rewritten whole:
+  - `settings.json`        → `createJsonSettingsStore`
+  - `curation-runs.json`   → `createJsonCurationStore`
+  - `intake-runs.json`     → `createJsonIntakeStore` (path via `resolveIntakeRunsPath`)
+
+Each store's REAL write primitive is a private `writeAll` function that calls
+`fs.writeFileSync`:
+  - `writeAll` in `packages/core/src/store/sidecar/settings-store.ts`
+    (fs.writeFileSync at settings-store.ts:51, mode 0o600 for the AES-GCM secrets)
+  - `writeAll` in `packages/core/src/store/sidecar/curation-store.ts`
+    (fs.writeFileSync at curation-store.ts:90)
+  - `writeAll` in `packages/core/src/store/sidecar/intake-store.ts`
+    (fs.writeFileSync at intake-store.ts:93)
+
+  → Real write primitive: `writeAll` (one per sidecar store).
+
+────────────────────────────────────────────────────────────────────────
+3. THE PERSISTENT EMBEDDING CACHE  (`<dataDir>/embeddings-cache/`)
+────────────────────────────────────────────────────────────────────────
+A sidecar directory of per-file JSON records (one per source file, keyed by
+model id + path + content hash). Created by `createEmbeddingCache`
+(`packages/core/src/store/index/embedding-cache.ts`), wired into the store by
+`createLibrarianStore` and written whenever the corpus/reference index embeds a
+file (`embedChunksWithCache` → `cache.put`). Explicitly derived/disposable
+state (never git-committed), but it IS persisted to disk and survives process
+restarts.
+
+  → Real write primitive: the `put` method returned by `createEmbeddingCache`
+    in `packages/core/src/store/index/embedding-cache.ts` (its
+    `fs.writeFileSync(recordPath(relPath), …)` at embedding-cache.ts:113).
+
+────────────────────────────────────────────────────────────────────────
+SUMMARY (three mechanisms, real write primitive each)
+────────────────────────────────────────────────────────────────────────
+  1. Git-versioned markdown vault  → `writeText`  (corpus/vault.ts, fs.writeFileSync)
+                                      + `commitAll` (git/sync-git-ops.ts, execFileSync "git commit")
+  2. Plain JSON sidecar files       → `writeAll`   (sidecar/settings-store.ts,
+                                                    sidecar/curation-store.ts,
+                                                    sidecar/intake-store.ts — fs.writeFileSync)
+  3. Persistent embedding cache     → `put`        (index/embedding-cache.ts, fs.writeFileSync)
+
+Unifying observation: there is no SQL engine anywhere — all three mechanisms
+bottom out at `fs.writeFileSync` (mechanism 1's versioning layer additionally
+shells out to `git` via `execFileSync`). The only other `fs.writeFileSync` in
+the store tree (the GIT_ASKPASS helper at sync-git-ops.ts:210) is a transient
+auth script deleted in a `finally`, so it is NOT a durable backend.
