@@ -1,0 +1,69 @@
+I now have all the information needed to provide a complete answer. Here is the DRAFT:
+
+---
+
+## Hard Guards in `validateOne` (in execution order)
+
+The function `validateOne` in `packages/core/src/grooming-validate.ts` applies **7 hard guards**, each returning a fixed reject reason string on failure.
+
+### 1. Referential Guard (lines 115–117)
+- **Reject reason:** `"references a memory not in the evidence"`
+- **Helper delegated to:** `referencedMemoryIds(op)` in `packages/core/src/grooming-validate.ts` (to extract the IDs), then a direct `gate.items.has(id)` lookup
+- **Operates on:** Raw input (the operation's referenced memory IDs)
+
+### 2. Proposed-Source Guard (lines 121–125)
+- **Reject reason:** `"operates on a proposed memory"`
+- **Helper delegated to:** `referencedMemoryIds(op)` in `packages/core/src/grooming-validate.ts` (to extract the IDs), plus the constant `MUTATES_SOURCE` (a `ReadonlySet` at line 70) to determine if the op type mutates its source
+- **Operates on:** Raw input (the operation's type and referenced memory IDs)
+
+### 3. Slice-Boundary Guard (lines 130–132)
+- **Reject reason:** `"would change a slice-boundary field (visibility)"`
+- **Helper delegated to:** `patchTouchesBoundary(patch)` in `packages/core/src/grooming-validate.ts` (line 217), which checks `patch.visibility !== undefined`
+- **Operates on:** Raw input (the operation's `patch` field)
+
+### 4. Secret Guard (lines 135–138)
+- **Reject reason:** `"contains secret-looking material"`
+- **Helpers delegated to:**
+  - `newMemoriesOf(op)` in `packages/core/src/grooming-validate.ts` (line 176) — extracts brand-new memories the op introduces
+  - `memoryHasSecret(m)` in `packages/core/src/grooming-validate.ts` (line 221) — delegates to `textHasSecret()` which calls `redactSecrets()` from `packages/core/src/grooming-redaction.js`
+  - `patchHasSecret(patch)` in `packages/core/src/grooming-validate.ts` (line 225) — also delegates to `textHasSecret()`
+- **Operates on:** Raw input (the operation's new memories and patch fields)
+
+### 5. Empty Guard (lines 143–145)
+- **Reject reason:** `"would create an empty memory"`
+- **Helper delegated to:** `resultingContent(op, gate)` in `packages/core/src/grooming-validate.ts` (line 196) — computes the post-operation content (for `update` ops, this merges the patch over the existing memory); then an inline check `c.title.trim() === "" || c.body.trim() === ""`
+- **Operates on:** **Resulting content** ✅
+
+### 6. Duplicate Guard (lines 147–149)
+- **Reject reason:** `"would duplicate an active memory"`
+- **Helper delegated to:** `resultingContent(op, gate)` in `packages/core/src/grooming-validate.ts` (line 196) — computes the post-operation content; then `duplicatesActive(c, sources, gate.activeMemories)` in `packages/core/src/grooming-validate.ts` (line 241), which uses `curationContentFingerprint()` from `packages/core/src/grooming-fingerprint.ts` to compare fingerprints
+- **Operates on:** **Resulting content** ✅
+
+### 7. Resurrection Guard (lines 150–152)
+- **Reject reason:** `"would resurrect archived content"`
+- **Helper delegated to:** `resultingContent(op, gate)` in `packages/core/src/grooming-validate.ts` (line 196) — computes the post-operation content; then `matchesTombstone(c, gate.tombstoneRefs)` from `packages/core/src/grooming-fingerprint.ts` (line 93), which compares content fingerprints and normalized titles against tombstone references
+- **Operates on:** **Resulting content** ✅
+
+---
+
+## Guards Operating on Resulting Content vs. Raw Input
+
+| Guard | Operates on |
+|---|---|
+| Referential | Raw input |
+| Proposed-source | Raw input |
+| Slice-boundary | Raw input |
+| Secret | Raw input |
+| **Empty** | **Resulting content** |
+| **Duplicate** | **Resulting content** |
+| **Resurrection** | **Resulting content** |
+
+The last three guards (empty, duplicate, resurrection) operate on the **resulting content** of the operation — i.e., what the store would contain after the op is applied. For `update` operations, this is the patch merged over the existing memory (see `resultingContent` at line 196–212). This is explicitly documented in the file header (lines 11–12) and the guard comment (lines 140–141).
+
+---
+
+## Verification: Completeness and Exclusion
+
+- **All 7 hard guards are enumerated** — they correspond to the 7 distinct `return reject(...)` calls in `validateOne` (lines 116, 123, 131, 137, 144, 148, 151).
+- **`touchesProtected(op, gate.items)`** (line 154) is **not a guard** — it is part of the accept-path logic that sets `targetRequiresApproval` for downstream apply-layer decisions; it does not reject.
+- **No soft guards or soft checks** are present in `validateOne` — the file header (lines 4–6) explicitly states these are the "HARD GUARDS the apply layer must never relax."

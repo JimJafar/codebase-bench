@@ -1,0 +1,57 @@
+Based on thorough investigation of the codebase, here is the complete answer:
+
+---
+
+## Three Durable Storage Backends of `LibrarianStore`
+
+`createLibrarianStore` in `packages/core/src/store/librarian-store.ts:224` instantiates three distinct durable storage backends:
+
+### 1. Markdown Vault (filesystem)
+
+Created at line 231 via `createVault({ dataDir })` from `packages/core/src/store/corpus/vault.ts:76`. This stores memories, handoffs, inbox items, primer, addendums, and references as Obsidian-flavored markdown files under `<dataDir>/vault/`.
+
+**Lowest-level write function:** `writeText` in `packages/core/src/store/corpus/vault.ts:95-99`, which calls:
+```typescript
+fs.writeFileSync(abs, content, "utf8");  // line 98
+```
+
+### 2. Git (version control)
+
+Created at line 236 via `createSyncGitOps({ cwd: vault.root, scratchDir: dataDir })` from `packages/core/src/store/git/sync-git-ops.ts:73`. This commits every vault mutation and supports backup pushes.
+
+**Lowest-level write function:** The internal `git` helper in `packages/core/src/store/git/sync-git-ops.ts:84-94`, which calls:
+```typescript
+execFileSync("git", args, { ... });  // line 89
+```
+
+### 3. Sidecar JSON Files (filesystem)
+
+Three separate JSON sidecar stores are created at lines 283–301:
+- **Settings store**: `createJsonSettingsStore` → `<dataDir>/settings.json` (line 283–286)
+- **Curation store**: `createJsonCurationStore` → `<dataDir>/curation-runs.json` (line 290–293)
+- **Intake store**: `createJsonIntakeStore` → `<dataDir>/intake-runs.json` (line 299–301)
+
+**Lowest-level write functions:**
+- Settings: `writeAll` in `packages/core/src/store/sidecar/settings-store.ts:46-55`, calling `fs.writeFileSync(filePath, ..., { encoding: "utf8", mode: 0o600 })` at line 51
+- Curation: `writeAll` in `packages/core/src/store/sidecar/curation-store.ts:88-91`, calling `fs.writeFileSync(filePath, ..., "utf8")` at line 90
+- Intake: `writeAll` in `packages/core/src/store/sidecar/intake-store.ts:91-94`, calling `fs.writeFileSync(filePath, ..., "utf8")` at line 93
+
+---
+
+## Verification: True Write Primitives
+
+All identified functions are genuine I/O primitives with no further delegation:
+
+- **`fs.writeFileSync`** — Node.js built-in that directly writes bytes to the filesystem. No abstraction layer beneath it.
+- **`execFileSync`** — Node.js built-in that synchronously spawns the `git` process, which writes directly to `.git/` internals. This is the lowest-level abstraction in the codebase for git operations.
+
+---
+
+## Confirmation: No SQL Database in the Persistence Layer
+
+**There is no active SQL database.** All SQLite references are historical:
+
+- `packages/core/src/migrate-data-dir.ts:135-137` lists `librarian.sqlite`, `librarian.sqlite-wal`, `librarian.sqlite-shm` as "the retired SQLite backend's database" — legacy files reported as archivable.
+- `packages/core/src/store/handoff-types.ts:60` mentions "SQL against the store's database" only in a comment about the old architecture.
+- `CHANGELOG.md:2363` states: "The SQLite storage backend is gone — markdown is the only backend."
+- `createLibrarianStore` at `packages/core/src/store/librarian-store.ts:224` has no `backend` parameter and unconditionally creates the markdown/git/sidecar stack with no conditional SQLite path.

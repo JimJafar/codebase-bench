@@ -1,0 +1,50 @@
+{
+  "qid": "persist-1",
+  "subsystem": "persistence",
+  "difficulty": "hard",
+  "recall": 0.8,
+  "precision": 0.125,
+  "requiredTotal": 5,
+  "citedRequiredCount": 4,
+  "citedDictCount": 32,
+  "citedRequired": [
+    "writeText",
+    "commitAll",
+    "writeAll",
+    "put"
+  ],
+  "missed": [
+    "createLibrarianStore"
+  ],
+  "extraCited": [
+    "cache",
+    "canonical",
+    "checkoutFile",
+    "dataDir",
+    "decision",
+    "filePath",
+    "files",
+    "helper",
+    "history",
+    "index",
+    "intake",
+    "items",
+    "level",
+    "LibrarianStore",
+    "memories",
+    "pattern",
+    "primary",
+    "references",
+    "relPath",
+    "remote",
+    "SettingEntry",
+    "settings",
+    "store",
+    "stored",
+    "vault",
+    "Vault",
+    "version",
+    "within",
+    "writeDocument"
+  ]
+}

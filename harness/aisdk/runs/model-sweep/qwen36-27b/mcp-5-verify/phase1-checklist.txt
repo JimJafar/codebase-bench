@@ -1,0 +1,7 @@
+1. Identify the two HTTP listeners/surfaces in the codebase.
+2. [EXHAUSTIVE] List every path served by the first listener/surface.
+3. [EXHAUSTIVE] List every path served by the second listener/surface.
+4. State the exact role that `authenticateMcp` resolves to.
+5. Explain the specific reason why the `/mcp` path can never resolve to the admin role.
+6. Identify the precise location or mechanism where the `adminOnly` gate is enforced for tool calls.
+7. Explain how the `adminOnly` enforcement applies to all seven tools despite none of them explicitly setting the flag.

@@ -1,0 +1,115 @@
+Now I have all the information needed. Here is the comprehensive answer:
+
+---
+
+## DRAFT ANSWER
+
+### 1. The Two HTTP Listeners/Surfaces
+
+The codebase runs two distinct HTTP listeners, created in `packages/mcp-server/src/bin/http.ts` (lines 187–200):
+
+- **`publicServer`** — the **public** listener, bound to `LIBRARIAN_HOST:LIBRARIAN_PORT` (default `127.0.0.1:3838`). Created via `createHttpServer()` with `surface: "public"`.
+- **`internalServer`** — the **internal** listener, bound to `LIBRARIAN_TRPC_HOST:LIBRARIAN_TRPC_PORT` (default `127.0.0.1:3840`). Created via `createHttpServer()` with `surface: "internal"`.
+
+Both are `node:http` servers wrapping the same `createRouteHandler` factory in `packages/mcp-server/src/http/routes.ts`, differentiated by the `surface` parameter.
+
+---
+
+### 2. Paths Served by the Public Listener (`surface: "public"`)
+
+In `packages/mcp-server/src/http/routes.ts`, the public listener serves exactly **four paths**:
+
+| Path | Method(s) | Auth | Lines |
+|------|-----------|------|-------|
+| `/healthz` | `GET` | None (unauthenticated) | 88–119 |
+| `/primer.md` | `GET` | None (unauthenticated by design) | 127–134 |
+| `/mcp` | `GET` (info), `POST` (JSON-RPC) | Agent-token required (or bypass) | 142–162 |
+| `/transcript` | `POST` | Agent-token required (or bypass) | 164–176 |
+
+Any other path on the public listener returns 404 (line 178). Notably, `/trpc/*` is **deliberately not served** on the public listener — it falls through to the 404 floor (lines 138–140).
+
+---
+
+### 3. Paths Served by the Internal Listener (`surface: "internal"`)
+
+In `packages/mcp-server/src/http/routes.ts`, the internal listener serves exactly **one path prefix**:
+
+| Path | Method(s) | Auth | Lines |
+|------|-----------|------|-------|
+| `/trpc/*` | All (tRPC HTTP adapter) | Trusted by socket isolation | 76–82 |
+
+Any other path on the internal listener returns 404 (line 83). The tRPC handler is created at lines 61–68 using `createHTTPHandler` from `@trpc/server/adapters/standalone` with `basePath: "/trpc/"`.
+
+---
+
+### 4. The Exact Role That `authenticateMcp` Resolves To
+
+The function `authenticateMcp` in `packages/mcp-server/src/http/auth.ts` (lines 64–82) resolves roles **per surface**:
+
+- **When `surface === "internal"`**: Returns `{ role: "admin" }` immediately (line 70). No bearer token is checked — the socket itself is the boundary.
+- **When `surface === "public"`**: Returns **only `agent`** or `null` (401). The resolution order is:
+  1. `resolveAgent()` (line 74) — checks Bearer token against `agentTokenMap`, `agentToken`, and `verifyDbToken`. Always returns `{ role: "agent" }` or `null`.
+  2. `allowNoAuth` bypass (line 79) — if enabled, returns `{ role: "agent" }`.
+  3. Otherwise returns `null` (line 81).
+
+**There is no code path in `authenticateMcp` that returns `{ role: "admin" }` for the `"public"` surface.**
+
+---
+
+### 5. Why `/mcp` Can Never Resolve to Admin
+
+The `/mcp` path is served exclusively by the **public** listener (line 142 in `routes.ts`). When it calls `authenticateMcp(req, auth, "public")` (line 145), the function enters the public-surface branch which:
+
+1. Calls `resolveAgent()` — this function (lines 85–102) **only ever returns `{ role: "agent" }`** (lines 90, 92, 99) or `null`. It has no admin path.
+2. Falls back to the `allowNoAuth` bypass — which returns `{ role: "agent" }` (line 79), explicitly documented as "grant AGENT (never admin)".
+3. Returns `null` if neither matches.
+
+The comment at line 143 confirms: *"Public surface: agent-role only — authenticateMcp has NO admin path here, so /mcp can never resolve to admin (ADR 0008 P3)."*
+
+Even if an attacker possessed the `adminToken`, it is **not checked** in the public-surface branch of `authenticateMcp`. The `adminToken` field in `AuthConfig` is only used by the tRPC `auth.enable` procedure for the dashboard's land-grab flow (line 17–18 of `auth.ts`).
+
+---
+
+### 6. Where the `adminOnly` Gate Is Enforced for Tool Calls
+
+The `adminOnly` gate is enforced in **two places** in `packages/mcp-server/src/mcp/dispatch.ts`:
+
+1. **`callTool()` function** (line 87): Before invoking a tool handler, it checks:
+   ```typescript
+   if (tool.adminOnly && context.role !== "admin") {
+     throw new Error(`Tool ${name} requires admin authorization.`);
+   }
+   ```
+   This is the runtime enforcement gate — if a tool is marked `adminOnly` and the caller's role is not `"admin"`, the call throws.
+
+2. **`toolsForRole()` function** (lines 123–126): When responding to `tools/list`, it filters:
+   ```typescript
+   function toolsForRole(role: ToolContext["role"]): ToolDefinition[] {
+     if (role === "admin") return tools;
+     return tools.filter((tool) => !tool.adminOnly);
+   }
+   ```
+   This hides `adminOnly` tools from non-admin callers in the tool listing.
+
+---
+
+### 7. How `adminOnly` Enforcement Applies to All Seven Tools Despite None Setting the Flag
+
+The seven tools are registered in `packages/mcp-server/src/mcp/tools/index.ts` (lines 14–22):
+- `recall`, `remember`, `flag_memory`, `store_handoff`, `list_handoffs`, `claim_handoff`, `search_references`
+
+**None of them set `adminOnly: true`** — confirmed by the grep showing zero matches for `adminOnly` in the `tools/` directory, and explicitly tested in `packages/mcp-server/tests/mcp/tool-registry.test.ts` (lines 76–79):
+```typescript
+it("exposes no internal/admin-only tools — all 7 verbs are agent-callable", () => {
+  for (const tool of toolsByName.values()) {
+    expect(tool.adminOnly, `${tool.name} must not be adminOnly`).not.toBe(true);
+  }
+});
+```
+
+The `adminOnly` enforcement applies to all seven tools **by default through the `adminOnly?: boolean` optional property** in `ToolDefinition` (`packages/mcp-server/src/mcp/tool.ts`, line 33). Since `adminOnly` is optional and defaults to `undefined`/`false`:
+
+- The gate in `callTool()` (line 87: `if (tool.adminOnly && context.role !== "admin")`) evaluates to `false` for all seven tools, so **all seven are callable by the `agent` role**.
+- The filter in `toolsForRole()` (line 125: `!tool.adminOnly`) keeps all seven tools visible to `agent` callers.
+
+In other words: the `adminOnly` gate is a **filtering mechanism** that would restrict tools if they were marked, but since none of the seven tools carry the flag, they are all universally accessible to any authenticated caller (agent or admin). The security boundary is at the **HTTP surface level** (public vs. internal listener), not at the individual tool level.

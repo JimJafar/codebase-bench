@@ -1,0 +1,200 @@
+Now I have the complete picture. Let me provide a thorough answer tracing every layer.
+
+---
+
+## Complete Trace: Secret Redaction and Rejection in a Grooming Run
+
+The grooming pipeline has **two distinct secret-handling strategies** operating at different stages:
+
+1. **Redaction at gather time** — prevents secrets from ever reaching the LLM provider
+2. **Hard-rejection at validation time** — prevents the LLM from writing secret-looking content back into the vault
+
+These serve fundamentally different purposes (explained at the end).
+
+---
+
+### Layer 1: Evidence Gathering (Redaction)
+
+**File:** `packages/core/src/grooming-evidence.ts`
+
+**Function:** `gatherMemoryEvidence(source, slice, caps)` (line 149)
+
+This is the entry point. It fetches raw memory records from the store and transforms them into a `MemoryEvidenceBundle`. During transformation, every memory field is redacted:
+
+- **`toItem(rec, status, maxBodyChars, stats)`** (line 187) — processes active/proposed memories:
+  ```ts
+  title: redact(rec.title, stats),
+  body: truncate(redact(rec.body, stats), maxBodyChars, stats),
+  ```
+
+- **`toTombstone(rec, stats)`** (line 207) — processes archived memories:
+  ```ts
+  const redactedTitle = redact(rec.title, stats);
+  ```
+
+- **`redact(value: string, stats: GatherStats)`** (line 223) — the local wrapper:
+  ```ts
+  function redact(value: string, stats: GatherStats): string {
+    const { redacted, count } = redactSecrets(value);
+    stats.redactionCount += count;
+    return redacted;
+  }
+  ```
+
+The bundle reports `redactionCount` (line 137) for observability.
+
+---
+
+### Layer 2: Fingerprinting (Redaction)
+
+**File:** `packages/core/src/grooming-fingerprint.ts`
+
+**Functions:** `curationContentFingerprint(title, body)` (line 62) and `curationNormalizedTitle(title)` (line 67)
+
+Both call `redactSecrets()` before computing hashes, so tombstone resurrection keys are based on redacted content:
+
+```ts
+export function curationContentFingerprint(title: string, body: string): string {
+  return contentFingerprint(redactSecrets(title).redacted, redactSecrets(body).redacted);
+}
+
+export function curationNormalizedTitle(title: string): string {
+  return normalizedTitle(redactSecrets(title).redacted);
+}
+```
+
+---
+
+### Layer 3: Prompt Construction (Redaction)
+
+**File:** `packages/core/src/curator-prompt.ts`
+
+**Function:** `buildCuratorPrompt(input)` (line 153)
+
+All user-authored content is redacted before being assembled into the LLM prompt:
+
+- **`buildGroomingUserContent(input)`** (line 197) — the grooming mode serializes the evidence bundle (already redacted at Layer 1) and redacts the addendum:
+  ```ts
+  pushAddendum(sections, input.promptAddendum);
+  ```
+
+- **`pushAddendum(sections, promptAddendum)`** (line 228):
+  ```ts
+  redact(addendum),
+  ```
+
+- **`redact(value: string)`** (line 162) — local wrapper:
+  ```ts
+  function redact(value: string): string {
+    return redactSecrets(value).redacted;
+  }
+  ```
+
+---
+
+### Layer 4: Input Hash Computation (Redaction)
+
+**File:** `packages/core/src/grooming-worker.ts`
+
+**Function:** `computeInputHash(slice, memory, addendum)` (line 244)
+
+The addendum is redacted before being included in the idempotency hash:
+
+```ts
+`addendum:${redactSecrets(addendum).redacted}`,
+```
+
+---
+
+### Layer 5: Operation Validation (Hard-Rejection)
+
+**File:** `packages/core/src/grooming-validate.ts`
+
+**Function:** `validateOperations(operations, context)` (line 77) → `validateOne(op, gate)` (line 111)
+
+This is the **hard-rejection** gate. After the LLM returns operations, each one is checked for secret-looking content:
+
+```ts
+// 4. Secret — never write secret-looking content.
+const newMemories = newMemoriesOf(op);
+if (newMemories.some(memoryHasSecret) || (op.type === "update" && patchHasSecret(op.patch))) {
+  return reject("contains secret-looking material");
+}
+```
+
+The supporting functions:
+
+- **`memoryHasSecret(m: GroomingMemoryInput)`** (line 221):
+  ```ts
+  return textHasSecret([m.title, m.body, ...(m.tags ?? []), ...(m.applies_to ?? [])]);
+  ```
+
+- **`patchHasSecret(patch: GroomingMemoryPatch)`** (line 225):
+  ```ts
+  return textHasSecret([patch.title ?? "", patch.body ?? "", ...(patch.tags ?? []), ...(patch.applies_to ?? [])]);
+  ```
+
+- **`textHasSecret(fields: string[])`** (line 234):
+  ```ts
+  return fields.some((field) => redactSecrets(field).count > 0);
+  ```
+
+A rejected operation is recorded as **skipped** in the audit (see Layer 6), with only the value-free reason string — never the operation's content.
+
+---
+
+### Layer 6: Apply & Audit Record (Redaction)
+
+**File:** `packages/core/src/grooming-apply.ts`
+
+**Function:** `applyOperations(validated, context, deps)` (line 84)
+
+Three places where the rationale is redacted before persistence:
+
+1. **`record(deps, op, status, rationale, targets, proposedPayload)`** (line 347) — the audit row:
+   ```ts
+   rationale: redactSecrets(rationale).redacted,
+   ```
+
+2. **`provenance(action, rationale)`** (line 281) — proposal provenance in `curator_note`:
+   ```ts
+   return { proposed_action: action, rationale: redactSecrets(rationale).redacted };
+   ```
+
+3. **Archive flag message** in `proposeOp()` (line 254):
+   ```ts
+   c.store.flagMemory(
+     id,
+     `curator proposes archive: ${redactSecrets(op.rationale).redacted}`,
+     c.actorId,
+   );
+   ```
+
+Rejected operations are recorded with only the reason string (line 102):
+```ts
+record(deps, operation, "skipped", outcome.reason, [], {});
+```
+
+---
+
+### Why Both Redaction at Gather Time AND Hard-Rejection at Validation?
+
+The two layers defend against **different threat vectors**:
+
+| | **Redaction at Gather** | **Hard-Rejection at Validation** |
+|---|---|---|
+| **What it protects** | The **LLM provider** | The **vault / git history** |
+| **Threat** | Secrets leaking *out* to a third-party API | Secrets being written *into* the store |
+| **Mechanism** | Replace with `[REDACTED:…]` markers | Reject the entire operation |
+| **Code comment** | `grooming-redaction.ts:5-7`: *"catching secrets at output-validation time is too late, since the value would already have been sent to the LLM"* | `grooming-validate.ts:10`: *"secret: an op carrying secret-looking content is rejected (never written)"* |
+
+**Redaction at gather time** is the primary guard: the spec (`grooming-redaction.ts` lines 5–7) is emphatic that output validation alone is insufficient because the secret value would already have been transmitted to the LLM provider. The redactor is a conservative, known-format regex-based scanner (`redactSecrets` in `grooming-redaction.ts` line 142) covering PEM keys, JWTs, API tokens, URL credentials, and `key = value` assignments.
+
+**Hard-rejection at validation** is defense-in-depth: even though the LLM received redacted evidence, it could still:
+- Hallucinate secret-looking content (e.g., fabricating an API key pattern)
+- Echo back a redaction marker in a way that looks like a real secret
+- Be prompted with unredacted content through a different path (e.g., the addendum)
+
+The validation layer (`textHasSecret` in `grooming-validate.ts` line 234) re-runs `redactSecrets()` on the LLM's output fields. If `count > 0`, the operation is **rejected** — not redacted and written, but discarded entirely with the reason `"contains secret-looking material"`.
+
+This is a deliberate **deny-by-default** posture: the evidence going *in* is sanitized so the provider never sees secrets; the output coming *out* is rejected if it contains anything secret-shaped, because the vault must never store credentials.

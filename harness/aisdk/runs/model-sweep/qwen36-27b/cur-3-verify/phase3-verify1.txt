@@ -1,0 +1,32 @@
+VERIFICATION REPORT
+
+1. **[EXHAUSTIVE] List every hard guard applied by `validateOne`, strictly in execution order.**
+   **CONFIRMED.** The code contains exactly 7 `return reject(...)` calls within `validateOne` (lines 116, 123, 131, 137, 144, 148, 151). The draft lists all 7 in the correct sequential order: Referential, Proposed-Source, Slice-Boundary, Secret, Empty, Duplicate, Resurrection.
+
+2. **For each guard, specify the exact fixed reject reason it emits upon failure.**
+   **CONFIRMED.** All 7 reject reason strings in the draft match the source code verbatim:
+   - `"references a memory not in the evidence"` (line 116)
+   - `"operates on a proposed memory"` (line 123)
+   - `"would change a slice-boundary field (visibility)"` (line 131)
+   - `"contains secret-looking material"` (line 137)
+   - `"would create an empty memory"` (line 144)
+   - `"would duplicate an active memory"` (line 148)
+   - `"would resurrect archived content"` (line 151)
+
+3. **For each guard, identify the specific helper function it delegates to for validation logic.**
+   **CONFIRMED.** The draft accurately maps each guard to its corresponding helper(s) and line numbers:
+   - `referencedMemoryIds` (line 161)
+   - `MUTATES_SOURCE` (line 70)
+   - `patchTouchesBoundary` (line 217)
+   - `newMemoriesOf` (line 176), `memoryHasSecret` (line 221), `patchHasSecret` (line 225), `textHasSecret` (line 234), `redactSecrets` (imported)
+   - `resultingContent` (line 196)
+   - `duplicatesActive` (line 241), `curationContentFingerprint` (imported)
+   - `matchesTombstone` (imported, line 93 in `grooming-fingerprint.ts`)
+
+4. **Explicitly state which of these guards operate on an op's resulting content rather than its raw input.**
+   **CONFIRMED.** The draft correctly identifies the **Empty**, **Duplicate**, and **Resurrection** guards as operating on resulting content. This is verified by line 142 (`const resulting = resultingContent(op, gate);`), which is computed once and iterated over by guards 5, 6, and 7. Guards 1-4 operate directly on `op`, `memoryIds`, or `op.patch` (raw input).
+
+5. **Verify that the enumeration covers all hard guards in `validateOne` and excludes soft guards, soft checks, or non-guard logic.**
+   **CONFIRMED.** The enumeration is exhaustive (covers all 7 `reject` calls). The draft correctly excludes `touchesProtected(op, gate.items)` (line 154), noting it belongs to the accept-path logic for downstream apply-layer decisions rather than a hard guard. No soft guards or non-guard logic are incorrectly included.
+
+**Overall Status:** ✅ FULLY VERIFIED. The draft is accurate, complete, and precisely aligned with the source code.

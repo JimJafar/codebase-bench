@@ -1,0 +1,94 @@
+Now I have all the information needed. Let me provide the comprehensive answer.
+
+---
+
+## DRAFT ANSWER
+
+### 1. Three Distinct Durable Storage Backends
+
+`LibrarianStore` (created by `createLibrarianStore` in `packages/core/src/store/librarian-store.ts`) writes to exactly **three** distinct durable storage backends:
+
+| # | Backend | Purpose | Location |
+|---|---------|---------|----------|
+| 1 | **Markdown Vault** | Primary knowledge store (memories, handoffs, references, primer, curator addenda) | `<dataDir>/vault/` |
+| 2 | **Git Repository** | Version control layer providing commit history, backup push, and restore | `<dataDir>/vault/.git/` |
+| 3 | **JSON Sidecar Files** | Application state: settings/secrets, curation runs, intake runs | `<dataDir>/settings.json`, `<dataDir>/curation-runs.json`, `<dataDir>/intake-runs.json` |
+
+---
+
+### 2. Lowest-Level Write Function for Each Backend
+
+#### Backend 1: Markdown Vault
+**Function:** `writeText` in `packages/core/src/store/corpus/vault.ts` (lines 95–99)
+
+```typescript
+function writeText(relPath: string, content: string): void {
+  const abs = within(relPath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, "utf8");
+}
+```
+
+This is the primitive that all vault writes flow through — `writeDocument` delegates to it (line 112), and every higher-level store method (`markdownMemory`, `markdownHandoffs`, `vaultFiles`) ultimately calls `vault.writeText()`.
+
+#### Backend 2: Git Repository
+**Function:** `git` (local closure) in `packages/core/src/store/git/sync-git-ops.ts` (lines 84–94)
+
+```typescript
+const git = (args: string[], env?: NodeJS.ProcessEnv): string =>
+  execFileSync("git", args, {
+    cwd: opts.cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    ...(env ? { env: { ...process.env, ...env } } : {}),
+  });
+```
+
+This is the raw shell-out primitive. Every git operation — `commitAll`, `push`, `checkoutFile`, `init` — delegates to this `git()` closure. The `push` operation uses `runGitWithToken` (line 192), which itself calls `execFileSync("git", ...)` at line 212.
+
+#### Backend 3: JSON Sidecar Files
+**Function:** `writeAll` — three separate but structurally identical functions:
+
+- `writeAll` in `packages/core/src/store/sidecar/settings-store.ts` (lines 46–55)
+- `writeAll` in `packages/core/src/store/sidecar/curation-store.ts` (lines 88–91)
+- `writeAll` in `packages/core/src/store/sidecar/intake-store.ts` (lines 91–94)
+
+Example from `settings-store.ts`:
+```typescript
+function writeAll(map: Record<string, SettingEntry>): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, `${JSON.stringify(map, null, 2)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
+}
+```
+
+Each sidecar store's mutation methods (`setSetting`, `createCurationRun`, `createIntakeRun`, etc.) call their respective `writeAll`.
+
+---
+
+### 3. Verification: Each Is a True Write Primitive
+
+| Backend | Function | Direct I/O Call | No Further Delegation |
+|---------|----------|-----------------|----------------------|
+| Markdown Vault | `writeText` | `fs.writeFileSync(abs, content, "utf8")` | ✅ Direct Node.js `fs` call |
+| Git Repository | `git` closure | `execFileSync("git", args, {...})` | ✅ Direct Node.js `child_process` call |
+| JSON Sidecars | `writeAll` | `fs.writeFileSync(filePath, ...)` | ✅ Direct Node.js `fs` call |
+
+All three functions call Node.js built-in I/O primitives (`fs.writeFileSync` or `execFileSync`) directly with no intermediate abstraction layer.
+
+---
+
+### 4. Confirmation: No SQL Database in the Persistence Layer
+
+A grep for `sqlite`, `sql`, `database`, `postgres`, and `mysql` across `packages/core/src/store/` returns only one result — a **comment** in `packages/core/src/store/handoff-types.ts` (line 60):
+
+> *"SQL against the store's database (F0 — seal the seam)."*
+
+This is a historical design reference, not active code. There are **zero** imports of any SQL library (`import.*sqlite` or `require.*sqlite` returns no matches). The only persistence mechanisms are:
+
+1. **Filesystem writes** via `fs.writeFileSync` (vault markdown + JSON sidecars)
+2. **Git subprocess** via `execFileSync("git", ...)` (version control)
+
+The codebase uses **no SQL database whatsoever** — all durable storage is file-based.

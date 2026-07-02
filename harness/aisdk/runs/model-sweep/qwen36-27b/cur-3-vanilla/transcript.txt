@@ -1,0 +1,62 @@
+I've found the `validateOne` function in `packages/core/src/grooming-validate.ts`. Let me trace through it carefully to identify all the hard guards, their reject reasons, and delegated helper functions.
+
+---
+
+## Hard Guards in `validateOne` (Execution Order)
+
+The function is at line 111 in `packages/core/src/grooming-validate.ts`. Here are all 7 hard guards in order:
+
+### 1. Referential Guard (lines 115-117)
+- **Reject reason**: `"references a memory not in the evidence"`
+- **Helper function**: `referencedMemoryIds(op)` (line 112, defined at line 161)
+- **Input**: Raw operation input — iterates over `op`'s referenced memory IDs
+
+### 2. Proposed-source Guard (lines 121-125)
+- **Reject reason**: `"operates on a proposed memory"`
+- **Helper function**: `referencedMemoryIds(op)` (line 122, defined at line 161)
+- **Input**: Raw operation input — checks status of referenced memory IDs
+
+### 3. Slice-boundary Guard (lines 130-132)
+- **Reject reason**: `"would change a slice-boundary field (visibility)"`
+- **Helper function**: `patchTouchesBoundary(op.patch)` (line 130, defined at line 217)
+- **Input**: Raw operation input — inspects `op.patch` directly
+
+### 4. Secret Guard (lines 135-138)
+- **Reject reason**: `"contains secret-looking material"`
+- **Helper functions**: 
+  - `newMemoriesOf(op)` (line 135, defined at line 176)
+  - `memoryHasSecret` (line 136, defined at line 221)
+  - `patchHasSecret` (line 136, defined at line 225)
+  - Both delegate to `textHasSecret` (line 234), which calls `redactSecrets` from `grooming-redaction.js`
+- **Input**: Raw operation input — checks `newMemoriesOf(op)` and `op.patch`
+
+### 5. Empty Guard (lines 143-145)
+- **Reject reason**: `"would create an empty memory"`
+- **Helper function**: `resultingContent(op, gate)` (line 142, defined at line 196)
+- **Input**: **Resulting content** — the content after the op is applied
+
+### 6. Duplicate Guard (lines 147-149)
+- **Reject reason**: `"would duplicate an active memory"`
+- **Helper functions**: 
+  - `resultingContent(op, gate)` (line 142, defined at line 196)
+  - `duplicatesActive` (line 147, defined at line 241)
+- **Input**: **Resulting content**
+
+### 7. Resurrection Guard (lines 150-152)
+- **Reject reason**: `"would resurrect archived content"`
+- **Helper functions**: 
+  - `resultingContent(op, gate)` (line 142, defined at line 196)
+  - `matchesTombstone` (line 150, imported from `grooming-fingerprint.js`)
+- **Input**: **Resulting content**
+
+---
+
+## Guards That Run Over Resulting Content
+
+The last three guards — **Empty**, **Duplicate**, and **Resurrection** — all operate over the op's **resulting content** rather than its raw input. They share a single call to `resultingContent(op, gate)` (line 142), which computes what the store would contain after the operation:
+
+- For `create`, `merge`, and `split`: returns the new memory/replacement(s) directly
+- For `update`: merges the patch over the existing memory (`op.patch.title ?? existing.title`, `op.patch.body ?? existing.body`)
+
+This is explicitly documented in the file header (lines 11-12):
+> `empty/duplicate/resurrection: applied to the RESULTING content of every op (including an update's patched memory), not just brand-new memories.`

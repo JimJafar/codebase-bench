@@ -1,0 +1,82 @@
+Now I have all the information needed. Let me compile the verification report.
+
+---
+
+## VERIFICATION REPORT
+
+### Checklist Item 1: [EXHAUSTIVE] Enumerate all three distinct durable storage backends
+
+**VERDICT: WRONG** — The draft claims exactly **three** backends, but there are actually **FOUR**.
+
+**MISSING BACKEND: Embedding Cache**
+- **File:** `packages/core/src/store/index/embedding-cache.ts`
+- **Created in:** `librarian-store.ts` line 257: `createEmbeddingCache({ dir: path.join(dataDir, "embeddings-cache"), modelId: embedder.modelId })`
+- **Purpose:** Persistent cache for chunk embeddings keyed by (file path, content hash, model id)
+- **Location:** `<data-dir>/embeddings-cache/`
+- **Writes to disk via:** `fs.writeFileSync` at line 113 in `embedding-cache.ts`
+
+The draft explicitly states "exactly **three** distinct durable storage backends" but the embedding cache is a fourth durable storage backend that `LibrarianStore` writes to. It stores JSON files on disk and survives process restarts.
+
+**CONFIRMED backends:**
+1. ✅ Markdown Vault (`vault.ts`)
+2. ✅ Git Repository (`sync-git-ops.ts`)
+3. ✅ JSON Sidecar Files (`settings-store.ts`, `curation-store.ts`, `intake-store.ts`)
+4. ❌ **MISSING:** Embedding Cache (`embedding-cache.ts`)
+
+---
+
+### Checklist Item 2: Lowest-level write function for each backend
+
+**VERDICT: PARTIALLY CORRECT** — The three identified functions are correct, but the fourth backend's write function is missing.
+
+**CONFIRMED:**
+| Backend | Function | File | Lines |
+|---------|----------|------|-------|
+| Markdown Vault | `writeText` | `vault.ts` | 95-99 ✅ |
+| Git Repository | `git` closure | `sync-git-ops.ts` | 84-94 ✅ |
+| JSON Sidecars | `writeAll` | `settings-store.ts` | 46-55 ✅ |
+| JSON Sidecars | `writeAll` | `curation-store.ts` | 88-91 ✅ |
+| JSON Sidecars | `writeAll` | `intake-store.ts` | 91-94 ✅ |
+
+**MISSING:**
+| Backend | Function | File | Lines |
+|---------|----------|------|-------|
+| Embedding Cache | `put` | `embedding-cache.ts` | 107-116 ❌ |
+
+---
+
+### Checklist Item 3: Verify each is a true write primitive
+
+**VERDICT: CONFIRMED** (for the three identified backends)
+
+All three identified functions directly call Node.js I/O primitives:
+- `writeText` → `fs.writeFileSync(abs, content, "utf8")` ✅
+- `git` closure → `execFileSync("git", args, {...})` ✅
+- `writeAll` (all three) → `fs.writeFileSync(filePath, ...)` ✅
+
+**Additional confirmation for missing backend:**
+- `put` in `embedding-cache.ts` → `fs.writeFileSync(recordPath(relPath), JSON.stringify(record), "utf8")` at line 113 ✅
+
+---
+
+### Checklist Item 4: Confirm absence of SQL database
+
+**VERDICT: CONFIRMED**
+
+Grep results show:
+- `packages/core/src/store/handoff-types.ts:60` — comment only: *"SQL against the store's database (F0 — seal the seam)."*
+- `packages/core/src/migrate-data-dir.ts` — references to **retired** SQLite files (`librarian.sqlite`, `librarian.sqlite-wal`, `librarian.sqlite-shm`) for migration purposes only
+- Test files — testing migration of old SQLite artifacts and redaction of postgres connection strings
+
+**Zero imports** of any SQL library (`import.*sql` returns no matches). All persistence is file-based.
+
+---
+
+### Summary
+
+| Checklist Item | Verdict | Details |
+|----------------|---------|---------|
+| 1. Enumerate all backends | **WRONG** | Claims 3, actual is 4. Missing: Embedding Cache |
+| 2. Lowest-level write functions | **INCOMPLETE** | Missing `put` in `embedding-cache.ts` (lines 107-116) |
+| 3. True write primitive verification | **CONFIRMED** | All identified functions directly call Node.js I/O |
+| 4. No SQL database | **CONFIRMED** | Only historical references in comments/migration code |

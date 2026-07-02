@@ -1,0 +1,55 @@
+## Hard Guards in `validateOne` (in execution order)
+
+The function `validateOne` in `packages/core/src/grooming-validate.ts` applies exactly **7 hard guards**. Each guard evaluates a specific constraint and emits a fixed reject reason string upon failure.
+
+### 1. Referential Guard
+- **Reject reason:** `"references a memory not in the evidence"`
+- **Helper delegated to:** `referencedMemoryIds` in `packages/core/src/grooming-validate.ts` (extracts target IDs, followed by a direct `gate.items.has(id)` lookup)
+- **Operates on:** Raw input
+
+### 2. Proposed-Source Guard
+- **Reject reason:** `"operates on a proposed memory"`
+- **Helper delegated to:** `referencedMemoryIds` in `packages/core/src/grooming-validate.ts` (extracts IDs) + `MUTATES_SOURCE` in `packages/core/src/grooming-validate.ts` (constant `ReadonlySet` defining op types that mutate their source)
+- **Operates on:** Raw input
+
+### 3. Slice-Boundary Guard
+- **Reject reason:** `"would change a slice-boundary field (visibility)"`
+- **Helper delegated to:** `patchTouchesBoundary` in `packages/core/src/grooming-validate.ts` (checks if `patch.visibility !== undefined`)
+- **Operates on:** Raw input
+
+### 4. Secret Guard
+- **Reject reason:** `"contains secret-looking material"`
+- **Helpers delegated to:** 
+  - `newMemoriesOf` in `packages/core/src/grooming-validate.ts` (extracts brand-new memories introduced by the op)
+  - `memoryHasSecret` in `packages/core/src/grooming-validate.ts` & `patchHasSecret` in `packages/core/src/grooming-validate.ts` (scan memory/patch text)
+  - `textHasSecret` in `packages/core/src/grooming-validate.ts` & `redactSecrets` in `packages/core/src/grooming-redaction.ts` (underlying regex/tokenization logic)
+- **Operates on:** Raw input
+
+### 5. Empty Guard
+- **Reject reason:** `"would create an empty memory"`
+- **Helper delegated to:** `resultingContent` in `packages/core/src/grooming-validate.ts` (computes post-operation content, e.g., merging a patch over an existing memory), followed by an inline trim check on `title` and `body`
+- **Operates on:** **Resulting content**
+
+### 6. Duplicate Guard
+- **Reject reason:** `"would duplicate an active memory"`
+- **Helpers delegated to:** 
+  - `resultingContent` in `packages/core/src/grooming-validate.ts` (computes post-operation content)
+  - `duplicatesActive` in `packages/core/src/grooming-validate.ts` (compares against `gate.activeMemories`)
+  - `curationContentFingerprint` in `packages/core/src/grooming-fingerprint.ts` (generates normalized content hashes for comparison)
+- **Operates on:** **Resulting content**
+
+### 7. Resurrection Guard
+- **Reject reason:** `"would resurrect archived content"`
+- **Helpers delegated to:** 
+  - `resultingContent` in `packages/core/src/grooming-validate.ts` (computes post-operation content)
+  - `matchesTombstone` in `packages/core/src/grooming-fingerprint.ts` (compares content fingerprints and normalized titles against `gate.tombstoneRefs`)
+- **Operates on:** **Resulting content**
+
+---
+
+## Guards Operating on Resulting Content vs. Raw Input
+The **Empty**, **Duplicate**, and **Resurrection** guards operate on the op's **resulting content** rather than its raw input. They rely on `resultingContent` in `packages/core/src/grooming-validate.ts` to materialize the post-operation state (e.g., applying an `update` patch to an existing memory) before performing their checks. Guards 1–4 operate directly on the raw operation payload (`op`, `op.patch`, or extracted memory IDs).
+
+## Verification: Completeness & Exclusion
+- **Exhaustive coverage:** The enumeration covers all 7 hard guards in `validateOne` in `packages/core/src/grooming-validate.ts`, corresponding exactly to the 7 `return reject(...)` calls in the function body.
+- **Correct exclusions:** `touchesProtected` in `packages/core/src/grooming-validate.ts` is explicitly excluded because it belongs to the accept-path logic (setting `targetRequiresApproval` for downstream apply-layer decisions) and does not emit a rejection. No soft guards, soft checks, or non-guard logic are included.

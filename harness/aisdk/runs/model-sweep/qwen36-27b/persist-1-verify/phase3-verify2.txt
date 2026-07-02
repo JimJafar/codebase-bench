@@ -1,0 +1,80 @@
+Now I have all the information needed. Let me compile the verification report.
+
+---
+
+## VERIFICATION REPORT
+
+### DRAFT ASSESSMENT: **INCOMPLETE** — The draft answer contains no substantive content. It only states "Now let me verify the sidecar stores' write functions:" without enumerating any backends or functions.
+
+---
+
+### CHECKLIST ITEM 1: [EXHAUSTIVE] Enumerate all three distinct durable storage backends that `LibrarianStore` writes to.
+
+**CONFIRMED** (by my investigation, not the draft)
+
+The three distinct durable storage backends are:
+
+| # | Backend | Location | Purpose |
+|---|---------|----------|---------|
+| 1 | **Markdown Vault** (filesystem) | `<dataDir>/vault/` | Memories, handoffs, inbox, primer, addendums, references |
+| 2 | **Git** (version control) | `<dataDir>/vault/.git/` | Commits vault changes, backup pushes |
+| 3 | **Sidecar JSON files** (filesystem) | `<dataDir>/settings.json`, `<dataDir>/curation-runs.json`, `<dataDir>/intake-runs.json` | Settings/secrets, curation bookkeeping, intake decision log |
+
+**Note:** There is also an **embedding cache** (`<dataDir>/embeddings-cache/`) that persists vectors across restarts, but it is explicitly documented as a cache (derived state), not a primary durable backend.
+
+**Evidence:**
+- `packages/core/src/store/librarian-store.ts:231` — `createVault({ dataDir })`
+- `packages/core/src/store/librarian-store.ts:236` — `createSyncGitOps({ cwd: vault.root, scratchDir: dataDir })`
+- `packages/core/src/store/librarian-store.ts:283-301` — `createJsonSettingsStore`, `createJsonCurationStore`, `createJsonIntakeStore`
+
+---
+
+### CHECKLIST ITEM 2: For each backend, name the lowest-level function that performs the actual byte write.
+
+**CONFIRMED** (by my investigation, not the draft)
+
+| Backend | Lowest-Level Write Function | File:Line |
+|---------|----------------------------|-----------|
+| Markdown Vault | `fs.writeFileSync(abs, content, "utf8")` | `packages/core/src/store/corpus/vault.ts:98` |
+| Git | `execFileSync("git", args, {...})` | `packages/core/src/store/git/sync-git-ops.ts:89` |
+| Sidecar JSON (settings) | `fs.writeFileSync(filePath, ..., { mode: 0o600 })` | `packages/core/src/store/sidecar/settings-store.ts:51` |
+| Sidecar JSON (curation) | `fs.writeFileSync(filePath, ..., "utf8")` | `packages/core/src/store/sidecar/curation-store.ts:90` |
+| Sidecar JSON (intake) | `fs.writeFileSync(filePath, ..., "utf8")` | `packages/core/src/store/sidecar/intake-store.ts:93` |
+
+---
+
+### CHECKLIST ITEM 3: Verify that each identified function is the true write primitive (directly handles I/O without further abstraction or delegation).
+
+**CONFIRMED**
+
+- **`fs.writeFileSync`** (Node.js built-in): Directly writes bytes to the filesystem. No further delegation.
+- **`execFileSync("git", ...)`** (Node.js built-in): Spawns the `git` process synchronously, which writes to `.git/` internals. This is the lowest-level abstraction in the codebase for git operations.
+
+All three backends ultimately call Node.js `fs.writeFileSync` or `execFileSync` — these are the true I/O primitives with no further abstraction layers.
+
+---
+
+### CHECKLIST ITEM 4: Explicitly confirm the absence of any SQL database in the persistence layer.
+
+**CONFIRMED**
+
+- **No active SQL database exists.** All references to SQLite are:
+  - **Historical/migration code**: `packages/core/src/migrate-data-dir.ts:135-137` lists `librarian.sqlite`, `librarian.sqlite-wal`, `librarian.sqlite-shm` as "the retired SQLite backend's database" — these are legacy files reported as "archivable."
+  - **Comments**: `packages/core/src/store/handoff-types.ts:60` mentions "SQL against the store's database" in a comment about the old architecture.
+  - **Proposals/docs**: `proposals/2026-06-12-rethink-brainstorm.md:108` confirms "D7 — Wholesale deletion confirmed... SQLite backend + env flag (markdown becomes the only backend)."
+  - **CHANGELOG**: `CHANGELOG.md:2363` states "The SQLite storage backend is gone — markdown is the only backend."
+
+- **`createLibrarianStore`** (at `packages/core/src/store/librarian-store.ts:224`) has no `backend` parameter and unconditionally creates the markdown/git/sidecar stack. No conditional SQLite path exists.
+
+---
+
+### SUMMARY
+
+| Checklist Item | Status | Notes |
+|----------------|--------|-------|
+| 1. Enumerate 3 backends | DRAFT WRONG | Draft provides no answer |
+| 2. Name lowest-level write functions | DRAFT WRONG | Draft provides no answer |
+| 3. Verify true write primitives | DRAFT WRONG | Draft provides no answer |
+| 4. Confirm no SQL database | DRAFT WRONG | Draft provides no answer |
+
+**The draft answer is entirely incomplete.** It contains only a transitional phrase with no substantive content addressing any checklist item.

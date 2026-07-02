@@ -1,0 +1,50 @@
+VERIFICATION REPORT
+
+**1. Identify the two HTTP listeners/surfaces in the codebase.**
+✅ **CONFIRMED**
+- `publicServer` and `internalServer` are instantiated in `packages/mcp-server/src/bin/http.ts` (lines 187–200).
+- `publicServer` uses `surface: "public"` and binds to `LIBRARIAN_HOST:LIBRARIAN_PORT` (defaults `127.0.0.1:3838`, lines 45-46).
+- `internalServer` uses `surface: "internal"` and binds to `LIBRARIAN_TRPC_HOST:LIBRARIAN_TRPC_PORT` (defaults `127.0.0.1:3840`, lines 52-53).
+
+**2. [EXHAUSTIVE] List every path served by the first listener/surface.**
+✅ **CONFIRMED**
+- `packages/mcp-server/src/http/routes.ts` public branch (lines 86–178) serves exactly four paths:
+  - `/healthz` (GET, lines 88–119)
+  - `/primer.md` (GET, lines 127–134)
+  - `/mcp` (GET/POST, lines 142–162)
+  - `/transcript` (POST, lines 164–176)
+- All other paths fall through to the 404 floor (line 178). `/trpc/*` is explicitly excluded via comment and fall-through (lines 138–140).
+
+**3. [EXHAUSTIVE] List every path served by the second listener/surface.**
+✅ **CONFIRMED**
+- `packages/mcp-server/src/http/routes.ts` internal branch (lines 76–84) serves exactly one path prefix:
+  - `/trpc/*` (all methods via tRPC adapter, lines 77–81)
+- All other paths return 404 (line 83).
+
+**4. State the exact role that `authenticateMcp` resolves to.**
+✅ **CONFIRMED**
+- `packages/mcp-server/src/http/auth.ts` (lines 64–82) resolves roles strictly by surface:
+  - `surface === "internal"` → returns `{ role: "admin" }` immediately (line 70).
+  - `surface === "public"` → calls `resolveAgent()` (returns `{ role: "agent" }` or `null`), falls back to `allowNoAuth` bypass (returns `{ role: "agent" }`), or returns `null` (401). Never returns admin.
+
+**5. Explain the specific reason why the `/mcp` path can never resolve to the admin role.**
+✅ **CONFIRMED**
+- `/mcp` is exclusively routed on the `public` surface (`routes.ts` line 142).
+- It calls `authenticateMcp(req, auth, "public")` (line 145), which enters the public branch in `auth.ts`.
+- The public branch contains zero references to `adminToken` or admin role assignment. It only checks agent credentials (`resolveAgent`) or the localhost bypass, both of which explicitly return `{ role: "agent" }` or `null`.
+- Comment at `routes.ts` line 143 explicitly documents this design: `"Public surface: agent-role only — authenticateMcp has NO admin path here..."`
+
+**6. Identify the precise location or mechanism where the `adminOnly` gate is enforced for tool calls.**
+✅ **CONFIRMED**
+- Enforced in `packages/mcp-server/src/mcp/dispatch.ts`:
+  - Runtime call gate: `callTool()` function, line 87: `if (tool.adminOnly && context.role !== "admin") { throw ... }`
+  - Discovery/listing gate: `toolsForRole()` function, lines 123–126: filters out tools where `tool.adminOnly` is truthy for non-admin roles.
+
+**7. Explain how the `adminOnly` enforcement applies to all seven tools despite none of them explicitly setting the flag.**
+✅ **CONFIRMED**
+- The seven tools are registered in `packages/mcp-server/src/mcp/tools/index.ts` (lines 14–22). None define `adminOnly: true`.
+- `ToolDefinition` in `packages/mcp-server/src/mcp/tool.ts` (line 33) declares `adminOnly?: boolean;` as optional.
+- Because it's optional, it defaults to `undefined`. In `dispatch.ts`:
+  - Line 87: `tool.adminOnly && ...` evaluates to `false` (`undefined && ...`), so the gate never blocks agent calls.
+  - Line 125: `!tool.adminOnly` evaluates to `true` (`!undefined`), so all tools remain visible to agents.
+- This is explicitly verified in `packages/mcp-server/tests/mcp/tool-registry.test.ts` (lines 76–79), which asserts `tool.adminOnly` must not be `true` for any registered tool. The security boundary is correctly identified as the HTTP surface isolation, not per-tool flags.
