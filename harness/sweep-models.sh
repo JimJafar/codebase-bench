@@ -25,7 +25,7 @@ read -r -a ARMS <<< "${ARMS:-vanilla verify}"
 # Baseline first (same-session re-base), then the teacher audition, then the rest.
 read -r -a MODELS <<< "${MODELS:-Qwen3.6-27B-Q5-MTP-TP qwen3.5-122B-IQ3-MTP gemma-4-31B-Q4-MTP qwen3.6-35B-Q4 qwen3-coder-next-Q4}"
 
-timeout_for() { case "$1" in qwen3.5-122B*) echo 2400;; *) echo 900;; esac; }
+timeout_for() { case "$1" in qwen3.5-122B*) echo 2400;; *) echo "${TIMEOUT_OVERRIDE:-900}";; esac; }
 
 health() {  # forces the swap to $1 and waits for it to answer
   curl -s --max-time 60 "$BASE/v1/chat/completions" -H 'content-type: application/json' \

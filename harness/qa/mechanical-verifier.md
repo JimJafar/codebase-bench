@@ -55,7 +55,7 @@ caught in round 1. On the exact cur-1 draft where Qwen-as-verifier emitted 7× C
 (forced-verify.md §3), the mechanical verifier names all three provably-missing symbols —
 `runCuration`, `intakeInboxItem`, `applyOperations` — in one pass. persist-1's draft is the
 known 0-byte budget artifact: no citations → no anchors → empty gap list (correct null
-behaviour; the arm must re-drive an empty draft before verifying, which it already does).
+behaviour; the verify-mech arm therefore re-drives an empty draft once before verifying).
 
 **Sensitivity** (no knife edges): cap 10/15/20/25 → fixpoint 0.705/0.721/0.762/0.754;
 max-df 8/16/24 → 0.598/0.721/0.754. Defaults stay 15/16 — a 27B gets a shorter gap list to

@@ -4,8 +4,13 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { generateText, stepCountIs } from 'ai';
 import { promises as fs } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { baseTools, serenaTools, placeboTools, navmapTools, mapExpandTool, readOffloadTool } from './tools.mjs';
+
+const HARNESS_DIR = dirname(dirname(fileURLToPath(import.meta.url))); // harness/
 
 function arg(name, def) {
   const i = process.argv.indexOf('--' + name);
@@ -24,6 +29,7 @@ const SYSTEM_FILE = arg('system', '');
 const MAP_FILE = arg('map-file', '');
 const PRIME_FILE = arg('prime-file', '');
 const METRICS_URL = arg('metrics-url', 'http://localhost:8033/api/metrics');
+const VERIFIER_INDEX = arg('verifier-index', ''); // verify-mech: prebuilt symbol index (else built per base SHA)
 if (!WORKDIR || !PROMPT_FILE || !OUT) { console.error('need --workdir --prompt-file --out'); process.exit(64); }
 
 await fs.mkdir(OUT, { recursive: true });
@@ -131,6 +137,113 @@ async function runVerifyScaffold(question, baseSystem, scaffoldTools) {
     await fs.writeFile(`${OUT}/phase4-final${round}.txt`, final);
     draft = final;
     if (!/\b(WRONG|INCOMPLETE|missing)\b/i.test(report)) break; // verifier found nothing -> stop
+  }
+  return { final, steps: allSteps };
+}
+
+// Mechanical-verify scaffold (arm "verify-mech", review §4.2 + §5.B): same decompose->draft
+// spine as "verify", but the skeptic is the HARNESS, not the model — the forced-verify study
+// showed the model rubber-stamps in the verifier seat (0 gap-verdicts over provably
+// incomplete answers), while the mechanical verifier catches those exact gaps offline
+// (qa/mechanical-verifier.md). Per round:
+//   (1) deterministic gap list: one-hop reference-graph candidates from the draft's own
+//       citations (mechanical-verifier.mjs), fixpoint-chained across rounds;
+//   (2) propose-then-check (§5.B): the model NAMES candidate omissions (generation, which
+//       it can do) and the harness confirms each against the index (judgment, which it
+//       can't) — recovers different-neighbourhood gaps one-hop expansion can't see;
+//   (3) grounded revise: the model folds in a concrete, file:line-referenced gap list.
+// "Nothing new to check" is decided by the harness, never declared by the model.
+const MECH_VERIFIER = join(HARNESS_DIR, 'qa', 'mechanical-verifier.mjs');
+function resolveVerifierIndex(baseSha) {
+  if (VERIFIER_INDEX) return VERIFIER_INDEX;
+  const cached = `/tmp/e0/verifier-index-${baseSha.slice(0, 8)}.json`;
+  if (!existsSync(cached)) {
+    console.error(`[verify-mech] building symbol index for ${baseSha.slice(0, 8)} (once per SHA, ~10s)`);
+    execFileSync('node', [MECH_VERIFIER, 'index', '--substrate', WORKDIR, '--index-out', cached], { stdio: ['ignore', 'inherit', 'inherit'] });
+  }
+  return cached;
+}
+function mechVerify(indexFile, answerFile, assumeCited) {
+  const args = [MECH_VERIFIER, 'verify', '--answer', answerFile, '--index', indexFile, '--json'];
+  if (assumeCited.length) args.push('--assume-cited', assumeCited.join(','));
+  return JSON.parse(execFileSync('node', args).toString());
+}
+async function runVerifyMechScaffold(question, baseSystem, scaffoldTools) {
+  const indexFile = resolveVerifierIndex(baseSha);
+  const indexNames = new Set(JSON.parse(await fs.readFile(indexFile, 'utf8')).decls.map((d) => d.name));
+  const allSteps = [];
+  const gen = async (phase, opts) => {
+    const res = await generateText({ model: marvin(MODEL), temperature: 0, seed: 42, abortSignal: ctrl.signal, ...opts });
+    (res.steps || []).forEach((s) => allSteps.push({ phase, text: s.text, reasoning: s.reasoningText || '',
+      toolCalls: (s.toolCalls || []).map(c => ({ name: c.toolName, input: c.input })), finish: s.finishReason }));
+    return res.text || '';
+  };
+  // Phase 1 — DECOMPOSE (unchanged: the one piece of the verify arm that moved recall).
+  const checklist = await gen('decompose', {
+    stopWhen: stepCountIs(1),
+    system: 'You are about to answer a question about a TypeScript codebase. Do NOT answer it yet. First, '
+      + 'decompose the question into an explicit CHECKLIST of every distinct thing a COMPLETE answer must '
+      + 'contain. For any part that says "enumerate every / list all / for each / trace every", mark it '
+      + '[EXHAUSTIVE] — you will later have to PROVE the list is complete, not merely plausible. Output ONLY '
+      + 'a numbered checklist.',
+    prompt: question,
+  });
+  await fs.writeFile(`${OUT}/phase1-checklist.txt`, checklist);
+  // Phase 2 — INVESTIGATE + DRAFT, re-driven once if it comes out empty (persist-1 artifact:
+  // a broad question can exhaust the step budget on tool calls before any prose).
+  const draftOpts = {
+    stopWhen: stepCountIs(14), tools: scaffoldTools,
+    system: baseSystem + '\n\nInvestigate with the tools, then produce a DRAFT answer addressing EVERY '
+      + 'checklist item below. Cite `symbol` in `path/to/file.ts`.\n\nCHECKLIST:\n' + checklist,
+    prompt: question,
+  };
+  let draft = await gen('draft', draftOpts);
+  if (draft.trim().length < 200) {
+    draft = await gen('draft-redrive', { ...draftOpts,
+      prompt: question + '\n\nYou already investigated but produced no draft. Write the draft NOW from what '
+        + 'you know; only use tools for what you cannot already cite.' });
+  }
+  await fs.writeFile(`${OUT}/phase2-draft.txt`, draft);
+  // Phase 3/4 — mechanical gap list (+ model proposals, round 1 only) -> grounded revise.
+  let final = draft;
+  let assumed = [];
+  for (let round = 1; round <= 2; round++) {
+    const answerFile = `${OUT}/${round === 1 ? 'phase2-draft' : `phase4-final${round - 1}`}.txt`;
+    const mech = mechVerify(indexFile, answerFile, assumed);
+    let gaps = mech.candidates.map((c) => ({ symbol: c.symbol, file: c.file, line: c.line, why: `related via ${c.classes.join('+')} of ${c.links.slice(0, 3).join(', ')}` }));
+    if (round === 1) {
+      // §5.B propose-then-check: mandatory gap GENERATION (no tools, no self-judgment)...
+      const proposal = await gen('propose', {
+        stopWhen: stepCountIs(1),
+        system: 'Your draft answer may be incomplete. Name up to 8 codebase SYMBOLS (functions, constants, '
+          + 'schemas, classes) that plausibly belong in a complete answer but that the draft never mentions — '
+          + 'think: entry points that call what you described, guards/constants inside functions you cited, '
+          + 'exported siblings, parse/format counterparts. Output ONLY symbol names, one per line. Guess '
+          + 'boldly; each will be checked mechanically against the codebase.',
+        prompt: 'QUESTION:\n' + question + '\n\nDRAFT:\n' + draft,
+      });
+      // ...then DETERMINISTIC confirmation: proposal survives iff it names a real indexed
+      // declaration and the draft truly lacks it. Judgment never returns to the model.
+      const draftToks = new Set(draft.match(/[A-Za-z0-9_]+/g) ?? []);
+      const proposed = [...new Set((proposal.match(/[A-Za-z0-9_]+/g) ?? []).filter((t) => indexNames.has(t) && !draftToks.has(t)))].slice(0, 8);
+      const mechNames = new Set(gaps.map((g) => g.symbol));
+      for (const p of proposed) if (!mechNames.has(p)) gaps.push({ symbol: p, file: '', line: '', why: 'model-proposed, mechanically confirmed absent' });
+      await fs.writeFile(`${OUT}/phase3-propose1.txt`, proposal + '\n\n--- confirmed: ' + (proposed.join(', ') || '(none)'));
+    }
+    await fs.writeFile(`${OUT}/phase3-mech${round}.json`, JSON.stringify({ assumed, mech, gaps }, null, 2));
+    const newGaps = gaps.filter((g) => !assumed.includes(g.symbol));
+    if (!newGaps.length) break; // harness says complete — the model never gets to
+    assumed = [...new Set([...assumed, ...newGaps.map((g) => g.symbol)])];
+    const gapList = newGaps.map((g) => `- \`${g.symbol}\`${g.file ? ` (${g.file}:${g.line})` : ''} — ${g.why}`).join('\n');
+    final = await gen(`revise${round}`, {
+      stopWhen: stepCountIs(12), tools: scaffoldTools,
+      system: baseSystem + '\n\nRevise the draft into a FINAL, complete, correct answer. The list below was '
+        + 'produced MECHANICALLY from the codebase: symbols directly related to your draft that it never '
+        + 'mentions. For EACH one, check the code and fold it in if a complete answer needs it; silently drop '
+        + 'the ones that do not belong. Cite `symbol` in `path/to/file.ts`. Output ONLY the final answer.',
+      prompt: 'CHECKLIST:\n' + checklist + '\n\nPREVIOUS DRAFT:\n' + final + '\n\nUNMENTIONED RELATED SYMBOLS:\n' + gapList,
+    });
+    await fs.writeFile(`${OUT}/phase4-final${round}.txt`, final);
   }
   return { final, steps: allSteps };
 }
@@ -270,6 +383,11 @@ let outcome = 'error', text = '', steps = [], usage = null, errMsg = null;
 try {
   if (ARM === 'verify') {
     const r = await runVerifyScaffold(prompt, system, tools);
+    text = r.final;
+    steps = r.steps.map((s, i) => ({ i, ...s }));
+    outcome = 'completed';
+  } else if (ARM === 'verify-mech') {
+    const r = await runVerifyMechScaffold(prompt, system, tools);
     text = r.final;
     steps = r.steps.map((s, i) => ({ i, ...s }));
     outcome = 'completed';
