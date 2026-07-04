@@ -50,7 +50,24 @@ Per-symbol pooling (qa/pooled-analysis.md §2) showed the noise lives in 8 speci
 symbols; a second rep of both E1 arms halves the paired error bar for ~25 min of GPU.
 Same command, second OUTROOT (`.../verify-mech-e1-rep2`).
 
+## 4. THEN — T0 tool-call integrity audit + template fix (spec: `specs/t0-toolcall-integrity.md`)
+
+Added 2026-07-04 after the abysslover/qwen36_tool_calling_failure find (likely cause of the
+Pi/opencode crash class; obsidian note `2026-07-04-qwen36-tool-calling-template-failure`).
+Strictly AFTER the sweep block and E1 — the template fix is a new baseline epoch and must
+not land mid-experiment. Committed AI-SDK runs are clean (zero parse failures), so this
+audits the *cross-harness* channel, then cuts the epoch in llama-swap-config.
+
+## 5. THEN — T1 context-envelope curve (spec: `specs/t1-context-envelope.md`)
+
+The founding ">150K intelligence cliff" theory, tested directly on the fixed-template
+epoch: recall vs real-code fill {10→170}K, n=3, plus the KV-quant attribution blocks
+(f16 @ matched low fills, q4_0 direction probe at high fill). Pre-registered verdicts in
+the spec; one accidental prior data point (cur-1 at 148.1K, no collapse) argues flat.
+
 ## Not queued, deliberately
 
-- E0 rename read-broad edit test (review §4.3) — after E1; verify-mech is the live lever.
-- >128K cliff test — still deferred (review §4.5); evidence leans against it binding first.
+- E0 rename read-broad edit test / oracle-gated edit loop (T2) — spec after T0/T1/E1 land;
+  it composes with E1's outcome (which verifier feeds the loop).
+- >175K contexts, other models' envelopes, RULER-style synthetic batteries — see the
+  ideation doc's Not-Doing list (obsidian `2026-07-04-qwen-serious-work-ideation`).
