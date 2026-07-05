@@ -65,6 +65,22 @@ epoch: recall vs real-code fill {10→170}K, n=3, plus the KV-quant attribution 
 (f16 @ matched low fills, q4_0 direction probe at high fill). Pre-registered verdicts in
 the spec; one accidental prior data point (cur-1 at 148.1K, no collapse) argues flat.
 
+## 6. Add-on — nvfp4/batched-backend validation block (cheap; feeds the foreman backend policy)
+
+Added 2026-07-05 after Jim's correction: the Z890 vLLM re-benchmark (qwen36-nvfp4, TP=2)
+measured 462 tok/s aggregate at 32 concurrent vs ~60 single-stream — so foreman fan-out
+phases (read-only investigators/verifiers) should batch on vLLM, not run serially. Two
+unmeasured cells gate that policy, both reusing existing machinery:
+
+1. **Quant quality**: vanilla hard-5 on `qwen36-nvfp4` vs the Q5 entry, n=3, serial,
+   scored + per-symbol pooled (`analyse-pooled.py`). Decision rule: paired per-symbol
+   delta ≤ noise floor (0.08) → nvfp4 usable for fan-out workers.
+2. **Tool-call integrity on a 4-bit quant**: T0's battery (`harness/toolcall/battery.mjs`)
+   against the nvfp4 entry — 4-bit is the community's documented line for tool-syntax
+   degradation; measure, don't assume.
+3. (Optional, 15 min) batched-vs-serial output drift: same 5 prompts at batch 1 vs 16,
+   temp 0 — quantify the batching non-determinism before any batched eval is ever trusted.
+
 ## Not queued, deliberately
 
 - E0 rename read-broad edit test / oracle-gated edit loop (T2) — spec after T0/T1/E1 land;
